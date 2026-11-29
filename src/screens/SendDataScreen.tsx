@@ -202,26 +202,13 @@ export default function SendDataScreen() {
     }
   };
 
+  // Confirmation page shows the user's input verbatim, without extra labels.
   const dataSummary = useMemo(() => {
-    const lines: string[] = [];
-    const trimmed = text.trim();
-    if (trimmed) {
-      const preview =
-        trimmed.length > DATA_PREVIEW_MAX
-          ? `${trimmed.slice(0, DATA_PREVIEW_MAX)}…`
-          : trimmed;
-      lines.push(t('send.confirmDataText', { text: preview }));
-    } else {
-      lines.push(t('send.confirmDataEmpty'));
-    }
-    if (images.length > 0) {
-      lines.push(t('send.confirmDataImages', { count: images.length }));
-    }
-    if (attachments.length > 0) {
-      lines.push(t('send.confirmDataAttachments', { count: attachments.length }));
-    }
-    return lines.join('\n');
-  }, [text, images.length, attachments.length, t]);
+    if (!text.trim()) return '';
+    return text.length > DATA_PREVIEW_MAX
+      ? `${text.slice(0, DATA_PREVIEW_MAX)}…`
+      : text;
+  }, [text]);
 
   const hasDraftContent = useMemo(
     () => text.length > 0 || images.length > 0 || attachments.length > 0,

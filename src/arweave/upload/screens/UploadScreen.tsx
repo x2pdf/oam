@@ -5,6 +5,7 @@ import {
   Text,
   TextInput,
   Button,
+  Card,
   HelperText,
   ActivityIndicator,
   useTheme,
@@ -39,10 +40,23 @@ import {
 import {
   getUploadQuote,
   isUploadFeeTooHighError,
+  isUploadSubmitError,
   maxAcceptableUploadReward,
-  postUploadTransaction,
+  prepareUploadTransaction,
+  submitPreparedUpload,
   uploadBase64ToUint8Array,
+  verifyPreparedUpload,
+  type PreparedUpload,
+  type UploadVerificationFailureReason,
 } from '../transaction';
+import {
+  getRetainedPendingUpload,
+  setRetainedPendingUpload,
+  type PendingUpload,
+} from '../pendingUpload';
+import { useUploadNetworkStatus } from '../hooks/useUploadNetworkStatus';
+import { UploadNetworkStatusCard } from '../components/UploadNetworkStatusCard';
+import { UploadPendingCard } from '../components/UploadPendingCard';
 import { LocationStripError } from '../../../privacy/sanitizeBase64';
 import { validatePaymentPasswordLength, PAYMENT_PASSWORD_MAX_LENGTH, PAYMENT_PASSWORD_KEYBOARD_TYPE } from '../../../wallet/passwordRules';
 
@@ -96,7 +110,49 @@ export default function ArweaveUploadScreen() {
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
 
+  // A signed transaction that was not verified complete; repair reuses it.
+  const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(
+    () => getRetainedPendingUpload(),
+  );
+  const [repairVisible, setRepairVisible] = useState(false);
+  const [repairLoading, setRepairLoading] = useState(false);
+  const [repairError, setRepairError] = useState<string | null>(null);
+  const [discardPendingVisible, setDiscardPendingVisible] = useState(false);
+  const [uploadStage, setUploadStage] = useState<'idle' | 'submitting' | 'verifying'>('idle');
+
+  const network = useUploadNetworkStatus(loading);
+
   const hasContent = note.trim().length > 0 || pickedFile !== null;
+
+  const updatePending = useCallback((next: PendingUpload | null) => {
+    setRetainedPendingUpload(next);
+    setPendingUpload(next);
+  }, []);
+
+  const verificationReasonText = useCallback((reason: UploadVerificationFailureReason) => {
+    switch (reason) {
+      case 'not_found': return t('arweave.upload.verificationNotFound');
+      case 'failed': return t('arweave.upload.verificationFailedStatus');
+      case 'metadata_mismatch': return t('arweave.upload.verificationMetadataMismatch');
+      case 'metadata_unavailable': return t('arweave.upload.verificationMetadataUnavailable');
+      case 'data_unavailable': return t('arweave.upload.verificationDataUnavailable');
+      case 'size_mismatch': return t('arweave.upload.verificationSizeMismatch');
+      case 'hash_mismatch': return t('arweave.upload.verificationHashMismatch');
+      default: return t('arweave.upload.uploadFailed');
+    }
+  }, [t]);
+
+  const finishVerifiedUpload = useCallback((txId: string) => {
+    updatePending(null);
+    setRepairVisible(false);
+    setRepairError(null);
+    setLoading(false);
+    setUploadStage('idle');
+    setPasswordVisible(false);
+    setPassword('');
+    setSuccessTxId(txId);
+    setSuccessVisible(true);
+  }, [updatePending]);
 
   const loadFeeAndBalance = useCallback(async () => {
     if (!arProfile || !pickedFile) return;
@@ -217,6 +273,11 @@ export default function ArweaveUploadScreen() {
   }, [applyPickedFile, t]);
 
   const handleUploadPress = useCallback(() => {
+    if (pendingUpload) {
+      setRepairError(null);
+      setRepairVisible(true);
+      return;
+    }
     if (!pickedFile) {
       setSnackbarMessage(t('arweave.upload.noFile'));
       setSnackbarVisible(true);
@@ -228,7 +289,7 @@ export default function ArweaveUploadScreen() {
       return;
     }
     openConfirm();
-  }, [pickedFile, fileType, showFormatMismatch, openConfirm, t]);
+  }, [pendingUpload, pickedFile, fileType, showFormatMismatch, openConfirm, t]);
 
   const startPasswordInput = useCallback(() => {
     if (!quotedFeeWinstonRef.current || insufficientBalance || feeLoading || balanceLoading || feeError) return;
@@ -277,6 +338,7 @@ export default function ArweaveUploadScreen() {
       return;
     }
 
+    let prepared: PreparedUpload;
     try {
       const data = uploadBase64ToUint8Array(keepLocation ? pickedFile.originalBase64 : pickedFile.base64);
       const tags: { name: string; value: string }[] = [
@@ -288,22 +350,84 @@ export default function ArweaveUploadScreen() {
         tags.push({ name: 'Note', value: trimmedNote });
       }
 
-      const txId = await postUploadTransaction(jwk, data, tags, maxAcceptableUploadReward(quotedFee));
-      setLoading(false);
-      setPasswordVisible(false);
-      setPassword('');
-      setSuccessTxId(txId);
-      setSuccessVisible(true);
+      prepared = await prepareUploadTransaction(jwk, data, tags, maxAcceptableUploadReward(quotedFee));
     } catch (error) {
-      console.error('Upload error:', error);
+      console.error('Upload prepare error:', error);
       setLoading(false);
+      setUploadStage('idle');
       setPasswordError(
         isUploadFeeTooHighError(error)
           ? t('arweave.upload.feeTooHigh')
           : t('arweave.upload.uploadFailed'),
       );
+      return;
     }
-  }, [passwordLocked, password, pickedFile, arProfile, fileType, note, uploadFileName, keepLocation, t]);
+
+    let submitted = false;
+    try {
+      setUploadStage('submitting');
+      const { gateway } = await submitPreparedUpload(prepared);
+      submitted = true;
+      setUploadStage('verifying');
+      const verification = await verifyPreparedUpload(prepared, { preferredGateway: gateway });
+      if (verification.verified) {
+        finishVerifiedUpload(prepared.id);
+        return;
+      }
+      updatePending({ prepared, label: uploadFileName, submitted });
+      setRepairError(t('arweave.upload.verificationFailed', {
+        reason: verificationReasonText(verification.reason),
+      }));
+    } catch (error) {
+      console.error('Upload submit/verify error:', error);
+      updatePending({ prepared, label: uploadFileName, submitted });
+      setRepairError(isUploadSubmitError(error) ? null : t('arweave.upload.uploadFailed'));
+    }
+
+    setLoading(false);
+    setUploadStage('idle');
+    setPasswordVisible(false);
+    setPassword('');
+    setRepairVisible(true);
+  }, [
+    passwordLocked, password, pickedFile, arProfile, fileType, note, uploadFileName, keepLocation,
+    t, finishVerifiedUpload, updatePending, verificationReasonText,
+  ]);
+
+  const continuePendingUpload = useCallback(async () => {
+    const pending = pendingUpload;
+    if (!pending || repairLoading) return;
+
+    setRepairLoading(true);
+    setRepairError(null);
+    let submitted = pending.submitted;
+    try {
+      const { gateway } = await submitPreparedUpload(pending.prepared);
+      submitted = true;
+      const verification = await verifyPreparedUpload(pending.prepared, { preferredGateway: gateway });
+      if (verification.verified) {
+        finishVerifiedUpload(pending.prepared.id);
+        return;
+      }
+      updatePending({ ...pending, submitted });
+      setRepairError(t('arweave.upload.verificationFailed', {
+        reason: verificationReasonText(verification.reason),
+      }));
+    } catch (error) {
+      console.error('Upload repair error:', error);
+      updatePending({ ...pending, submitted });
+      setRepairError(t('arweave.upload.repairFailed'));
+    } finally {
+      setRepairLoading(false);
+    }
+  }, [pendingUpload, repairLoading, finishVerifiedUpload, updatePending, verificationReasonText, t]);
+
+  const confirmDiscardPending = useCallback(() => {
+    updatePending(null);
+    setRepairVisible(false);
+    setRepairError(null);
+    setDiscardPendingVisible(false);
+  }, [updatePending]);
 
   const handleCancel = useCallback(() => {
     if (hasContent) {
@@ -325,6 +449,12 @@ export default function ArweaveUploadScreen() {
         keyboardDismissMode="on-drag"
       >
         <ListColumn>
+          <UploadNetworkStatusCard
+            status={network.status}
+            refreshing={network.refreshing}
+            onRefresh={network.refresh}
+          />
+
           <Text variant="labelLarge" style={[styles.fieldLabel, { color: theme.colors.onSurface }]}>
             {t('arweave.upload.noteLabel')}
           </Text>
@@ -343,70 +473,95 @@ export default function ArweaveUploadScreen() {
             activeOutlineColor={theme.colors.primary}
           />
 
-          <FileTypeSelector value={fileType} onChange={handleFileTypeChange} />
-
-          <Button
+          <Card
             mode="outlined"
-            icon="file-upload-outline"
-            onPress={() => setFileSourceDialogVisible(true)}
-            style={styles.selectFileButton}
+            style={[styles.fileSectionCard, { backgroundColor: theme.colors.surface }]}
           >
-            {t('arweave.upload.selectFile')}
-          </Button>
+            <Card.Content style={styles.fileSectionContent}>
+              <Text
+                variant="titleSmall"
+                style={[styles.fileSectionTitle, { color: theme.colors.onSurface }]}
+              >
+                {t('arweave.upload.fileSectionTitle')}
+              </Text>
 
-          {pickedFile ? (
-            <PickedFileCard
-              file={pickedFile}
-              displayName={uploadFileName}
-              onRemove={() => setPickedFile(null)}
+              <FileTypeSelector value={fileType} onChange={handleFileTypeChange} />
+
+              <Button
+                mode="contained-tonal"
+                icon="file-upload-outline"
+                onPress={() => setFileSourceDialogVisible(true)}
+                style={styles.selectFileButton}
+              >
+                {t('arweave.upload.selectFile')}
+              </Button>
+
+              {pickedFile ? (
+                <PickedFileCard
+                  file={pickedFile}
+                  displayName={uploadFileName}
+                  onRemove={() => setPickedFile(null)}
+                />
+              ) : null}
+              {pickedFile ? (
+                <>
+                  <TouchableOpacity
+                    style={styles.nameOption}
+                    onPress={() => setUseOriginalName((v) => !v)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.checkboxBox}>
+                      <View style={styles.checkboxInner}>
+                        <Checkbox.Android
+                          status={useOriginalName ? 'checked' : 'unchecked'}
+                          onPress={() => setUseOriginalName((v) => !v)}
+                          uncheckedColor={theme.colors.outline}
+                        />
+                      </View>
+                    </View>
+                    <Text variant="labelSmall" style={styles.checkboxLabel}>
+                      {t('arweave.upload.useOriginalName')}
+                    </Text>
+                  </TouchableOpacity>
+                  <HelperText type="info" visible>
+                    {t('arweave.upload.originalNameHint')}
+                  </HelperText>
+                  <TouchableOpacity
+                    style={styles.nameOption}
+                    onPress={() => setKeepLocation((v) => !v)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.checkboxBox}>
+                      <View style={styles.checkboxInner}>
+                        <Checkbox.Android
+                          status={keepLocation ? 'checked' : 'unchecked'}
+                          onPress={() => setKeepLocation((v) => !v)}
+                          uncheckedColor={theme.colors.outline}
+                        />
+                      </View>
+                    </View>
+                    <Text variant="labelSmall" style={styles.checkboxLabel}>
+                      {t('arweave.upload.keepLocation')}
+                    </Text>
+                  </TouchableOpacity>
+                  <HelperText type="info" visible>
+                    {t('arweave.upload.keepLocationHint')}
+                  </HelperText>
+                </>
+              ) : null}
+            </Card.Content>
+          </Card>
+          {pendingUpload ? (
+            <UploadPendingCard
+              pending={pendingUpload}
+              onContinue={() => {
+                setRepairError(null);
+                setRepairVisible(true);
+              }}
+              onDiscard={() => setDiscardPendingVisible(true)}
             />
           ) : null}
-          {pickedFile ? (
-            <>
-              <TouchableOpacity
-                style={styles.nameOption}
-                onPress={() => setUseOriginalName((v) => !v)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.checkboxBox}>
-                  <View style={styles.checkboxInner}>
-                    <Checkbox.Android
-                      status={useOriginalName ? 'checked' : 'unchecked'}
-                      onPress={() => setUseOriginalName((v) => !v)}
-                      uncheckedColor={theme.colors.outline}
-                    />
-                  </View>
-                </View>
-                <Text variant="labelSmall" style={styles.checkboxLabel}>
-                  {t('arweave.upload.useOriginalName')}
-                </Text>
-              </TouchableOpacity>
-              <HelperText type="info" visible>
-                {t('arweave.upload.originalNameHint')}
-              </HelperText>
-              <TouchableOpacity
-                style={styles.nameOption}
-                onPress={() => setKeepLocation((v) => !v)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.checkboxBox}>
-                  <View style={styles.checkboxInner}>
-                    <Checkbox.Android
-                      status={keepLocation ? 'checked' : 'unchecked'}
-                      onPress={() => setKeepLocation((v) => !v)}
-                      uncheckedColor={theme.colors.outline}
-                    />
-                  </View>
-                </View>
-                <Text variant="labelSmall" style={styles.checkboxLabel}>
-                  {t('arweave.upload.keepLocation')}
-                </Text>
-              </TouchableOpacity>
-              <HelperText type="info" visible>
-                {t('arweave.upload.keepLocationHint')}
-              </HelperText>
-            </>
-          ) : null}
+
           <View style={styles.buttonGroup}>
             <Button
               mode="contained"
@@ -415,7 +570,9 @@ export default function ArweaveUploadScreen() {
               buttonColor={theme.colors.primary}
               contentStyle={styles.buttonContent}
             >
-              {t('arweave.upload.uploadButton')}
+              {pendingUpload
+                ? t('arweave.upload.pendingContinue')
+                : t('arweave.upload.uploadButton')}
             </Button>
             <Button
               mode="outlined"
@@ -659,6 +816,11 @@ export default function ArweaveUploadScreen() {
             {passwordError}
           </HelperText>
         ) : null}
+        {loading && uploadStage === 'verifying' ? (
+          <HelperText type="info" visible>
+            {t('arweave.upload.verifying')}
+          </HelperText>
+        ) : null}
       </AppModal>
 
       <AppModal
@@ -689,7 +851,7 @@ export default function ArweaveUploadScreen() {
           setSuccessVisible(false);
           navigation.goBack();
         }}
-        title={t('arweave.upload.uploadSuccess')}
+        title={t('arweave.upload.verifiedSuccess')}
         actions={[
           {
             label: t('common.copy'),
@@ -712,7 +874,73 @@ export default function ArweaveUploadScreen() {
           {t('arweave.upload.txId', { id: successTxId })}
         </Text>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 8 }}>
-          {t('arweave.upload.submitHint')}
+          {t('arweave.upload.verifiedHint')}
+        </Text>
+      </AppModal>
+
+      {pendingUpload ? (
+        <AppModal
+          visible={repairVisible}
+          onDismiss={() => {
+            if (!repairLoading) setRepairVisible(false);
+          }}
+          dismissable={!repairLoading}
+          title={t('arweave.upload.repairTitle')}
+          actions={[
+            {
+              label: t('arweave.upload.pendingDiscard'),
+              mode: 'outlined',
+              disabled: repairLoading,
+              onPress: () => setDiscardPendingVisible(true),
+            },
+            {
+              label: t('arweave.upload.pendingContinue'),
+              onPress: () => { void continuePendingUpload(); },
+              loading: repairLoading,
+              disabled: repairLoading,
+            },
+          ]}
+        >
+          <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, lineHeight: 20 }}>
+            {pendingUpload.submitted
+              ? t('arweave.upload.pendingSubmittedBody')
+              : t('arweave.upload.pendingNotSubmittedBody')}
+          </Text>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 8, lineHeight: 18 }}>
+            {t('arweave.upload.pendingKeep')}
+          </Text>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 8 }} selectable>
+            {t('arweave.upload.pendingTxId', { id: pendingUpload.prepared.id })}
+          </Text>
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
+            {t('arweave.upload.pendingContent', { name: pendingUpload.label })}
+          </Text>
+          {repairError ? (
+            <HelperText type="error" visible>
+              {repairError}
+            </HelperText>
+          ) : null}
+        </AppModal>
+      ) : null}
+
+      <AppModal
+        visible={discardPendingVisible}
+        onDismiss={() => setDiscardPendingVisible(false)}
+        title={t('arweave.upload.discardPendingTitle')}
+        actions={[
+          {
+            label: t('common.cancel'),
+            onPress: () => setDiscardPendingVisible(false),
+          },
+          {
+            label: t('arweave.upload.pendingDiscard'),
+            onPress: confirmDiscardPending,
+            mode: 'outlined',
+          },
+        ]}
+      >
+        <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, lineHeight: 20 }}>
+          {t('arweave.upload.discardPendingMsg')}
         </Text>
       </AppModal>
 
@@ -737,9 +965,12 @@ const styles = StyleSheet.create({
   checkboxBox: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   checkboxInner: { transform: [{ scale: 0.75 }] },
   checkboxLabel: { textAlign: 'left', fontSize: 12 },
-  selectFileButton: { marginTop: 4, borderRadius: 8 },
+  fileSectionCard: { borderRadius: 12 },
+  fileSectionContent: { paddingVertical: 16 },
+  fileSectionTitle: { marginBottom: 12, fontWeight: '600' },
+  selectFileButton: { marginTop: 4, borderRadius: 8, minHeight: 52 },
   sourceButton: { marginTop: 8, borderRadius: 8 },
-  buttonGroup: { marginTop: 32, gap: 12 },
+  buttonGroup: { marginTop: 40, gap: 12 },
   disclaimers: { marginTop: 40 },
   button: { borderRadius: 8 },
   buttonContent: { paddingVertical: 6 },

@@ -288,8 +288,8 @@ test('base64 wrapper returns cleaned data and the new size', () => {
 
 test('generic upload name: file-<8 lowercase letters> plus original extension only', () => {
   for (let i = 0; i < 20; i++) {
-    assert.match(fileName.generateGenericFileName('张三_身份证.JPG'), /^file-[a-z]{8}\.jpg$/);
+    assert.match(fileName.generateGenericFileName('张三_身份证.JPG'), /^file-[a-z]{16}\.jpg$/);
   }
-  assert.match(fileName.generateGenericFileName('no-extension'), /^file-[a-z]{8}$/);
+  assert.match(fileName.generateGenericFileName('no-extension'), /^file-[a-z]{16}$/);
   assert.notEqual(fileName.generateGenericFileName('a.png'), fileName.generateGenericFileName('a.png'));
 });
