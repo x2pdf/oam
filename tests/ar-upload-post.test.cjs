@@ -3,6 +3,7 @@ const test = require('node:test');
 const { webcrypto } = require('node:crypto');
 const Arweave = require('arweave');
 const loadTypeScript = require('./helpers/load-typescript.cjs');
+const uploadLogger = require('./helpers/upload-logger-mock.cjs');
 
 function loadUploadModule(gateway, globals = {}) {
   return loadTypeScript('src/arweave/upload/transaction.ts', {
@@ -13,6 +14,7 @@ function loadUploadModule(gateway, globals = {}) {
         ARWEAVE_POST_TIMEOUT_MS: 40,
       },
       '../gateway': gateway,
+      './uploadLogger': uploadLogger,
     },
     globals,
   });

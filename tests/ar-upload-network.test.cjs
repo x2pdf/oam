@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const loadTypeScript = require('./helpers/load-typescript.cjs');
+const uploadLogger = require('./helpers/upload-logger-mock.cjs');
 
 function loadNetworkModule(fetchImpl) {
   return loadTypeScript('src/arweave/upload/networkProbe.ts', {
@@ -8,6 +9,7 @@ function loadNetworkModule(fetchImpl) {
       '../gateway': {
         orderedArweaveGateways: (limit) => [`https://a.test/`, `https://b.test/`, `https://c.test/`].slice(0, limit),
       },
+      './uploadLogger': uploadLogger,
     },
     globals: { fetch: fetchImpl },
   });

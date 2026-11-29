@@ -210,6 +210,7 @@ export type RootStackParamList = {
   CacheManagement: undefined;
   FollowListSelection: undefined;
   ExportData: undefined;
+  AppLogs: undefined;
   ArweaveProfile: undefined;
   ArweaveWalletDetail: undefined;
   ArweaveAddInfoSelect: undefined;

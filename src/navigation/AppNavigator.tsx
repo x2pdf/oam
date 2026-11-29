@@ -45,6 +45,7 @@ import ApiKeySettingsScreen from '../screens/settings/ApiKeySettingsScreen';
 import DataSourceWeightsScreen from '../screens/settings/DataSourceWeightsScreen';
 import HomeTabWeightsScreen from '../screens/settings/HomeTabWeightsScreen';
 import ExportDataScreen from '../screens/ExportDataScreen';
+import AppLogsScreen from '../screens/AppLogsScreen';
 import ArweaveProfileScreen from '../arweave/screens/ArweaveProfileScreen';
 import ArweaveWalletDetailScreen from '../arweave/screens/ArweaveWalletDetailScreen';
 import ArweaveAddInfoSelectScreen from '../arweave/screens/wallet/AddInfoSelectScreen';
@@ -415,6 +416,13 @@ export default function AppNavigator() {
           component={ExportDataScreen}
           options={{
             title: t('nav.exportData'),
+          }}
+        />
+        <Stack.Screen
+          name="AppLogs"
+          component={AppLogsScreen}
+          options={{
+            title: t('nav.appLogs'),
           }}
         />
         <Stack.Screen

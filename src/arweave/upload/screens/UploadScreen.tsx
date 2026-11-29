@@ -59,6 +59,13 @@ import { UploadNetworkStatusCard } from '../components/UploadNetworkStatusCard';
 import { UploadPendingCard } from '../components/UploadPendingCard';
 import { LocationStripError } from '../../../privacy/sanitizeBase64';
 import { validatePaymentPasswordLength, PAYMENT_PASSWORD_MAX_LENGTH, PAYMENT_PASSWORD_KEYBOARD_TYPE } from '../../../wallet/passwordRules';
+import {
+  elapsedMs,
+  errorDetails,
+  logUpload,
+  logUploadError,
+  newUploadSessionId,
+} from '../uploadLogger';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -157,6 +164,11 @@ export default function ArweaveUploadScreen() {
   const loadFeeAndBalance = useCallback(async () => {
     if (!arProfile || !pickedFile) return;
 
+    const quoteStarted = Date.now();
+    logUpload('quote', 'requesting quote from upload screen', {
+      dataSize: keepLocation ? pickedFile.originalSizeBytes : pickedFile.sizeBytes,
+      keepLocation,
+    });
     const requestId = ++quoteRequestRef.current;
     setBalanceLoading(true);
     setFeeLoading(true);
@@ -178,7 +190,16 @@ export default function ArweaveUploadScreen() {
       setFeeAr(quote.feeAr);
       quotedFeeWinstonRef.current = quote.feeWinston;
       setInsufficientBalance(quote.insufficientBalance);
-    } catch {
+      logUpload('quote', 'quote applied to upload screen', {
+        feeWinston: quote.feeWinston,
+        insufficientBalance: quote.insufficientBalance,
+        elapsedMs: elapsedMs(quoteStarted),
+      });
+    } catch (error) {
+      logUploadError('quote', 'quote failed on upload screen', {
+        ...errorDetails(error),
+        elapsedMs: elapsedMs(quoteStarted),
+      });
       if (requestId !== quoteRequestRef.current) return;
       setFeeError(true);
       setBalanceDisplay('—');
@@ -259,9 +280,18 @@ export default function ArweaveUploadScreen() {
         ? await pickUploadFileFromGallery()
         : await pickUploadFileFromDocuments();
       if (file) {
+        logUpload('pick', 'file selected', {
+          source,
+          fileType: file.fileType,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+          originalSizeBytes: file.originalSizeBytes,
+          locationRemoved: file.sizeBytes !== file.originalSizeBytes,
+        });
         applyPickedFile(file);
       }
     } catch (error) {
+      logUploadError('pick', 'file selection failed', { source, ...errorDetails(error) });
       console.error('File pick error:', error);
       setSnackbarMessage(
         error instanceof LocationStripError
@@ -323,10 +353,24 @@ export default function ArweaveUploadScreen() {
     setLoading(true);
     setPasswordError(null);
 
+    const sessionId = newUploadSessionId();
+    const uploadStarted = Date.now();
+    logUpload(sessionId, 'upload flow started', {
+      fileName: uploadFileName,
+      fileType,
+      dataSize: keepLocation ? pickedFile.originalSizeBytes : pickedFile.sizeBytes,
+      keepLocation,
+      hasNote: note.trim().length > 0,
+    });
+
     let jwk: ArweaveJwk;
     try {
       jwk = await unlockArJwk(password);
     } catch (error: any) {
+      logUploadError(sessionId, 'wallet unlock failed', {
+        name: error?.name,
+        elapsedMs: elapsedMs(uploadStarted),
+      });
       setLoading(false);
       setPassword('');
       if (error?.name === NO_KEYSTORE_ERROR) {
@@ -340,7 +384,10 @@ export default function ArweaveUploadScreen() {
 
     let prepared: PreparedUpload;
     try {
-      const data = uploadBase64ToUint8Array(keepLocation ? pickedFile.originalBase64 : pickedFile.base64);
+      const data = uploadBase64ToUint8Array(
+        keepLocation ? pickedFile.originalBase64 : pickedFile.base64,
+        sessionId,
+      );
       const tags: { name: string; value: string }[] = [
         { name: 'Content-Type', value: UPLOAD_FILE_TYPE_TO_MIME[fileType] },
         { name: 'File-Name', value: uploadFileName },
@@ -350,8 +397,23 @@ export default function ArweaveUploadScreen() {
         tags.push({ name: 'Note', value: trimmedNote });
       }
 
-      prepared = await prepareUploadTransaction(jwk, data, tags, maxAcceptableUploadReward(quotedFee));
+      prepared = await prepareUploadTransaction(
+        jwk,
+        data,
+        tags,
+        maxAcceptableUploadReward(quotedFee),
+        sessionId,
+      );
+      logUpload(sessionId, 'upload prepared', {
+        txId: prepared.id,
+        dataSize: prepared.dataSize,
+        elapsedMs: elapsedMs(uploadStarted),
+      });
     } catch (error) {
+      logUploadError(sessionId, 'upload preparation failed', {
+        ...errorDetails(error),
+        elapsedMs: elapsedMs(uploadStarted),
+      });
       console.error('Upload prepare error:', error);
       setLoading(false);
       setUploadStage('idle');
@@ -366,19 +428,38 @@ export default function ArweaveUploadScreen() {
     let submitted = false;
     try {
       setUploadStage('submitting');
-      const { gateway } = await submitPreparedUpload(prepared);
+      const { gateway } = await submitPreparedUpload(prepared, sessionId);
       submitted = true;
       setUploadStage('verifying');
-      const verification = await verifyPreparedUpload(prepared, { preferredGateway: gateway });
+      const verification = await verifyPreparedUpload(prepared, {
+        preferredGateway: gateway,
+        sessionId,
+      });
       if (verification.verified) {
+        logUpload(sessionId, 'upload verified successfully', {
+          txId: prepared.id,
+          gateway: verification.gateway,
+          totalElapsedMs: elapsedMs(uploadStarted),
+        });
         finishVerifiedUpload(prepared.id);
         return;
       }
+      logUploadError(sessionId, 'upload left pending after failed verification', {
+        txId: prepared.id,
+        reason: verification.reason,
+        gateway: verification.gateway,
+        totalElapsedMs: elapsedMs(uploadStarted),
+      });
       updatePending({ prepared, label: uploadFileName, submitted });
       setRepairError(t('arweave.upload.verificationFailed', {
         reason: verificationReasonText(verification.reason),
       }));
     } catch (error) {
+      logUploadError(sessionId, 'upload submit/verify threw', {
+        ...errorDetails(error),
+        isSubmitError: isUploadSubmitError(error),
+        totalElapsedMs: elapsedMs(uploadStarted),
+      });
       console.error('Upload submit/verify error:', error);
       updatePending({ prepared, label: uploadFileName, submitted });
       setRepairError(isUploadSubmitError(error) ? null : t('arweave.upload.uploadFailed'));
@@ -398,22 +479,47 @@ export default function ArweaveUploadScreen() {
     const pending = pendingUpload;
     if (!pending || repairLoading) return;
 
+    const sessionId = newUploadSessionId('repair');
+    const repairStarted = Date.now();
+    logUpload(sessionId, 'repair started', {
+      txId: pending.prepared.id,
+      previouslySubmitted: pending.submitted,
+      dataSize: pending.prepared.dataSize,
+    });
     setRepairLoading(true);
     setRepairError(null);
     let submitted = pending.submitted;
     try {
-      const { gateway } = await submitPreparedUpload(pending.prepared);
+      const { gateway } = await submitPreparedUpload(pending.prepared, sessionId);
       submitted = true;
-      const verification = await verifyPreparedUpload(pending.prepared, { preferredGateway: gateway });
+      const verification = await verifyPreparedUpload(pending.prepared, {
+        preferredGateway: gateway,
+        sessionId,
+      });
       if (verification.verified) {
+        logUpload(sessionId, 'repair verified successfully', {
+          txId: pending.prepared.id,
+          gateway: verification.gateway,
+          elapsedMs: elapsedMs(repairStarted),
+        });
         finishVerifiedUpload(pending.prepared.id);
         return;
       }
+      logUploadError(sessionId, 'repair verification failed', {
+        txId: pending.prepared.id,
+        reason: verification.reason,
+        elapsedMs: elapsedMs(repairStarted),
+      });
       updatePending({ ...pending, submitted });
       setRepairError(t('arweave.upload.verificationFailed', {
         reason: verificationReasonText(verification.reason),
       }));
     } catch (error) {
+      logUploadError(sessionId, 'repair threw', {
+        txId: pending.prepared.id,
+        ...errorDetails(error),
+        elapsedMs: elapsedMs(repairStarted),
+      });
       console.error('Upload repair error:', error);
       updatePending({ ...pending, submitted });
       setRepairError(t('arweave.upload.repairFailed'));
@@ -423,11 +529,17 @@ export default function ArweaveUploadScreen() {
   }, [pendingUpload, repairLoading, finishVerifiedUpload, updatePending, verificationReasonText, t]);
 
   const confirmDiscardPending = useCallback(() => {
+    if (pendingUpload) {
+      logUpload('pending', 'discarded incomplete upload', {
+        txId: pendingUpload.prepared.id,
+        submitted: pendingUpload.submitted,
+      });
+    }
     updatePending(null);
     setRepairVisible(false);
     setRepairError(null);
     setDiscardPendingVisible(false);
-  }, [updatePending]);
+  }, [pendingUpload, updatePending]);
 
   const handleCancel = useCallback(() => {
     if (hasContent) {

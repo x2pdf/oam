@@ -1,4 +1,5 @@
 import { orderedArweaveGateways } from '../gateway';
+import { logUpload } from './uploadLogger';
 
 /** Latency tiers for the upload status card. These are HTTP round-trip times, not bandwidth. */
 export type UploadNetworkTier = 'excellent' | 'good' | 'fair' | 'poor' | 'offline';
@@ -204,12 +205,19 @@ export async function probeUploadNetwork(
   const now = options.now ?? Date.now;
 
   if (gateways.length === 0) {
+    logUpload('network', 'upload network probe skipped: no gateways');
     return offlineResult(0, now());
   }
 
   const probes: GatewayLatencyProbe[] = [];
   for (const gateway of gateways) {
-    probes.push(await probeGatewayLatency(gateway, options));
+    const probe = await probeGatewayLatency(gateway, options);
+    probes.push(probe);
+    logUpload('network', 'gateway latency probe', {
+      gateway,
+      medianMs: probe.medianMs,
+      jitterMs: probe.jitterMs,
+    });
   }
   const reachable = probes.filter(
     (probe): probe is GatewayLatencyProbe & { medianMs: number; jitterMs: number } =>
@@ -217,6 +225,9 @@ export async function probeUploadNetwork(
   );
 
   if (reachable.length === 0) {
+    logUpload('network', 'upload network probe finished offline', {
+      checkedGateways: gateways.length,
+    });
     return offlineResult(gateways.length, now());
   }
 
@@ -225,9 +236,19 @@ export async function probeUploadNetwork(
   );
   const latencyMs = Math.round(best.medianMs);
   const jitterMs = Math.round(best.jitterMs);
+  const tier = classifyUploadLatency(best.medianMs);
+  logUpload('network', 'upload network probe finished', {
+    tier,
+    latencyMs,
+    jitterMs,
+    unstable: jitterMs > UPLOAD_NETWORK_UNSTABLE_JITTER_MS,
+    reachableGateways: reachable.length,
+    checkedGateways: gateways.length,
+    bestGateway: best.gateway,
+  });
 
   return {
-    tier: classifyUploadLatency(best.medianMs),
+    tier,
     latencyMs,
     jitterMs,
     unstable: jitterMs > UPLOAD_NETWORK_UNSTABLE_JITTER_MS,

@@ -664,7 +664,36 @@ export default function ProfileScreen() {
           </Card.Content>
         </Card>
 
-        {/* 11. 应用信息 */}
+        {/* 11. 日志导出 */}
+        <View style={styles.sectionSpacer} />
+        <Card
+          style={[styles.card, { backgroundColor: theme.colors.surface }]}
+          mode="elevated"
+          onPress={() => navigation.navigate('AppLogs')}
+        >
+          <Card.Content style={styles.cardContent}>
+            <View style={styles.row}>
+              <Avatar.Icon
+                size={48}
+                icon="file-document-outline"
+                style={{ backgroundColor: theme.colors.tertiaryContainer }}
+                color={theme.colors.tertiary}
+              />
+              <View style={styles.cardTextContainer}>
+                <Text
+                  variant="labelMedium"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  {t('log.profileTitle')}
+                </Text>
+                <Text variant="titleMedium">{t('log.profileHint')}</Text>
+              </View>
+              <IconButton icon="chevron-right" onPress={() => navigation.navigate('AppLogs')} />
+            </View>
+          </Card.Content>
+        </Card>
+
+        {/* 12. 应用信息 */}
         <View style={styles.sectionSpacer} />
         <Card
           style={[styles.card, { backgroundColor: theme.colors.surface }]}

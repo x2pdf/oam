@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const loadTypeScript = require('./helpers/load-typescript.cjs');
+const uploadLogger = require('./helpers/upload-logger-mock.cjs');
 const Arweave = require('arweave/node');
 
 function transactionModule({ balance = '1000000000000', fee = '15202326415' } = {}) {
@@ -14,6 +15,7 @@ function transactionModule({ balance = '1000000000000', fee = '15202326415' } = 
   const api = loadTypeScript('src/arweave/upload/transaction.ts', { imports: {
     '../../config/arweaveGatewayConfig': { PRIMARY_ARWEAVE_GATEWAY: 'https://example.test/', ARWEAVE_READ_TIMEOUT_MS: 15000 },
     '../gateway': { getArweaveClient: () => client, withArweaveGateways: (op) => op('https://example.test/') },
+    './uploadLogger': uploadLogger,
   } });
   return { api, calls };
 }

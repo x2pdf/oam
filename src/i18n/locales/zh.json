@@ -65,6 +65,7 @@
     "homeTabWeights": "首页标签排序",
     "cacheManagement": "缓存数据管理",
     "exportData": "导出数据",
+    "appLogs": "日志",
     "arweaveProfile": "Arweave(轻量版)",
     "arweaveAddInfoSelect": "选择添加方式",
     "arweaveCreateDisclaimer": "创建钱包安全声明",
@@ -887,6 +888,25 @@
       "discardPendingTitle": "放弃未完成的上传？",
       "discardPendingMsg": "已签名的交易将被丢弃。如果网关其实已经接收了这笔交易，之后重新上传可能会再次支付手续费。"
     }
+  },
+  "log": {
+    "profileTitle": "日志",
+    "profileHint": "记录上传过程并导出日志，便于排查问题",
+    "statusTitle": "日志文件",
+    "size": "大小",
+    "empty": "暂无日志记录",
+    "limit": "日志文件上限 {{size}}，达到上限后会自动丢弃较早的记录。",
+    "export": "导出日志",
+    "exportHint": "通过系统分享导出完整日志文件",
+    "exportSaved": "日志已导出",
+    "exportCancelled": "已取消导出",
+    "unavailable": "当前设备不支持分享日志",
+    "cleared": "日志已清空",
+    "clearTitle": "清空日志？",
+    "clearMsg": "所有日志记录将被删除，此操作无法撤销。",
+    "previewTitle": "最近记录",
+    "previewHint": "这里只显示最新的部分内容，完整记录请导出查看。",
+    "privacyNote": "日志可能包含文件名称和网关地址，分享前请确认。"
   },
   "appInfo": {
     "summary": "OAM 是一款去中心化的链上附言消息应用：把文字、图片等内容附在区块链交易中发送与读取，可选择加密保护隐私，并支持 Arweave 永久存储。",

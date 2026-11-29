@@ -65,6 +65,7 @@
     "homeTabWeights": "Home Tab Order",
     "cacheManagement": "Cache Data Management",
     "exportData": "Export Data",
+    "appLogs": "Logs",
     "arweaveProfile": "Arweave (Lite)",
     "arweaveAddInfoSelect": "Add Wallet",
     "arweaveCreateDisclaimer": "Create Wallet Disclaimer",
@@ -887,6 +888,25 @@
       "discardPendingTitle": "Discard the incomplete upload?",
       "discardPendingMsg": "The signed transaction will be discarded. If the gateway actually accepted it, uploading again may cost another fee."
     }
+  },
+  "log": {
+    "profileTitle": "Logs",
+    "profileHint": "Record upload details and export logs for diagnosis",
+    "statusTitle": "Log file",
+    "size": "Size",
+    "empty": "No log entries yet",
+    "limit": "The log is capped at {{size}}. Older entries are dropped when the limit is reached.",
+    "export": "Export log",
+    "exportHint": "Share the complete log file through the system share sheet",
+    "exportSaved": "Log exported",
+    "exportCancelled": "Export cancelled",
+    "unavailable": "Sharing is not available on this device",
+    "cleared": "Log cleared",
+    "clearTitle": "Clear the log?",
+    "clearMsg": "All recorded log entries will be deleted. This cannot be undone.",
+    "previewTitle": "Recent entries",
+    "previewHint": "Only the newest entries are shown here; export the log for the full history.",
+    "privacyNote": "Logs may contain file names and gateway addresses. Review them before sharing."
   },
   "appInfo": {
     "summary": "OAM is a decentralized onchain messaging app: it attaches text, images and more to blockchain transactions for sending and reading, with optional encryption for privacy and permanent Arweave storage.",

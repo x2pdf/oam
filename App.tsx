@@ -10,13 +10,14 @@ import { recoverPendingKeystoreChange } from './src/wallet/keystoreTransaction';
 import { clearTempJwkFiles } from './src/arweave/wallet/backup/saveJwkJson';
 import { loadCacheMap } from './src/adapter/cacheMapService';
 import { getRemoteImageRoot } from './src/adapter/remoteImageStore';
-import { Platform } from 'react-native';
+import { Platform, AppState } from 'react-native';
 import { AppProvider, useAppContext } from './src/context/AppContext';
 import { ThemeProvider, useThemePreference } from './src/context/ThemeContext';
 import { WalletSessionProvider } from './src/wallet/WalletSessionContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import SplashScreen from './src/components/SplashScreen';
 import { ImageLightboxHost } from './src/components/ImageLightbox';
+import { clearTempLogFiles, flushLogs } from './src/utils/logger';
 
 const SPLASH_MIN_DURATION_MS = 2000;
 
@@ -53,6 +54,15 @@ function AppContent() {
  */
 export default function App() {
   useEffect(() => {
+    // Buffered log lines must survive being backgrounded or killed.
+    const onAppStateChange = (nextState: string) => {
+      if (nextState !== 'active') void flushLogs();
+    };
+    const subscription = AppState.addEventListener('change', onAppStateChange);
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
     // Web OPFS has a small handle pool; open cache DBs sequentially.
     void (async () => {
       try {
@@ -64,6 +74,7 @@ export default function App() {
         });
         // A JWK backup copy left in the cache by an interrupted share must not linger.
         await clearTempJwkFiles().catch(() => {});
+        await clearTempLogFiles().catch(() => {});
         await initDatabase();
         await loadCacheMap();
         if (Platform.OS !== 'web') {

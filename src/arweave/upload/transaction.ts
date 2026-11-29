@@ -10,6 +10,14 @@ import {
   withArweaveGateways,
 } from '../gateway';
 import type { ArweaveJwk } from '../wallet/jwk';
+import {
+  elapsedMs,
+  errorDetails,
+  logUpload,
+  logUploadError,
+  logUploadWarn,
+  newUploadSessionId,
+} from './uploadLogger';
 
 /** Offline helpers only (winston ↔ AR); network calls go through withArweaveGateways. */
 const arweaveUnits = getArweaveClient(PRIMARY_ARWEAVE_GATEWAY);
@@ -20,16 +28,33 @@ export type UploadTag = { name: string; value: string };
 
 /** Derive every confirmation value from the same fee and balance responses. */
 export async function getUploadQuote(address: string, dataSize: number) {
-  const [balanceWinston, feeWinston] = await Promise.all([
-    getUploadWalletBalanceWinston(address),
-    estimateUploadFeeWinston(dataSize),
-  ]);
-  return {
-    balanceAr: arweaveUnits.ar.winstonToAr(balanceWinston),
-    feeAr: arweaveUnits.ar.winstonToAr(feeWinston),
-    feeWinston,
-    insufficientBalance: isUploadBalanceInsufficient(balanceWinston, feeWinston),
-  };
+  const started = Date.now();
+  logUpload('quote', 'fetching upload quote', { address, dataSize });
+  try {
+    const [balanceWinston, feeWinston] = await Promise.all([
+      getUploadWalletBalanceWinston(address),
+      estimateUploadFeeWinston(dataSize),
+    ]);
+    const insufficientBalance = isUploadBalanceInsufficient(balanceWinston, feeWinston);
+    logUpload('quote', 'upload quote ready', {
+      feeWinston,
+      balanceWinston,
+      insufficientBalance,
+      elapsedMs: elapsedMs(started),
+    });
+    return {
+      balanceAr: arweaveUnits.ar.winstonToAr(balanceWinston),
+      feeAr: arweaveUnits.ar.winstonToAr(feeWinston),
+      feeWinston,
+      insufficientBalance,
+    };
+  } catch (error) {
+    logUploadError('quote', 'upload quote failed', {
+      ...errorDetails(error),
+      elapsedMs: elapsedMs(started),
+    });
+    throw error;
+  }
 }
 
 export async function estimateUploadFeeAr(dataSize: number): Promise<string> {
@@ -54,13 +79,29 @@ export async function getUploadWalletBalanceWinston(address: string): Promise<st
   );
 }
 
-export function uploadBase64ToUint8Array(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+export function uploadBase64ToUint8Array(base64: string, sessionId?: string): Uint8Array {
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    if (sessionId) {
+      logUpload(sessionId, 'file decoded from base64', {
+        base64Chars: base64.length,
+        byteLength: bytes.byteLength,
+      });
+    }
+    return bytes;
+  } catch (error) {
+    if (sessionId) {
+      logUploadError(sessionId, 'base64 decode failed', {
+        ...errorDetails(error),
+        base64Chars: base64.length,
+      });
+    }
+    throw error;
   }
-  return bytes;
 }
 
 export function isUploadBalanceInsufficient(balanceWinston: string, feeWinston: string): boolean {
@@ -106,14 +147,21 @@ const patchedChunkApis = new WeakSet<object>();
  * 202 means "accepted, not yet processed", so a completed uploader is still only
  * provisional: `verifyPreparedUpload` must confirm the bytes before success.
  */
-export function treatAcceptedChunksAsUploaded(client: { api: { post: Function } }): void {
+export function treatAcceptedChunksAsUploaded(
+  client: { api: { post: Function } },
+  onChunkStatus?: (status: number, coerced: boolean) => void,
+): void {
   const api = client.api as ChunkAwareApi;
   if (patchedChunkApis.has(api)) return;
   const original = api.post.bind(api);
   api.post = async (endpoint, body, config) => {
     const response = await original(endpoint, body, config);
-    if (isChunkEndpoint(endpoint) && isSuccessStatus(response.status) && response.status !== 200) {
-      return { status: 200, statusText: response.statusText, data: response.data };
+    if (isChunkEndpoint(endpoint) && isSuccessStatus(response.status)) {
+      const coerced = response.status !== 200;
+      onChunkStatus?.(response.status, coerced);
+      if (coerced) {
+        return { status: 200, statusText: response.statusText, data: response.data };
+      }
     }
     return response;
   };
@@ -141,12 +189,49 @@ function isDuplicateTransactionResponse(status: number, data: unknown): boolean 
   return /already|duplicate|exists|known/i.test(text);
 }
 
-async function postToGateway(gateway: string, transaction: object): Promise<void> {
+async function postToGateway(gateway: string, transaction: object, sessionId?: string): Promise<void> {
+  const started = Date.now();
+  const txId = (transaction as { id?: string }).id;
+  const dataSize = (transaction as { data_size?: string }).data_size;
+  logUpload(sessionId ?? 'submit', 'gateway POST started', {
+    gateway,
+    txId,
+    dataSize,
+    timeoutMs: ARWEAVE_POST_TIMEOUT_MS,
+  });
+
   const client = getArweaveClient(gateway);
-  treatAcceptedChunksAsUploaded(client);
+  let chunkCount = 0;
+  let acceptedChunks = 0;
+  treatAcceptedChunksAsUploaded(client, (status, coerced) => {
+    chunkCount += 1;
+    if (coerced) acceptedChunks += 1;
+    logUpload(sessionId ?? 'submit', 'chunk response', {
+      gateway,
+      chunkCount,
+      status,
+      coercedTo200: coerced,
+    });
+  });
+
   const response = await client.transactions.post(transaction);
-  if (!isSuccessStatus(response.status)
-    && !isDuplicateTransactionResponse(response.status, response.data)) {
+  const duplicate = isDuplicateTransactionResponse(response.status, response.data);
+  const details = {
+    gateway,
+    txId,
+    status: response.status,
+    statusText: response.statusText,
+    duplicate,
+    chunkCount,
+    acceptedChunks,
+    elapsedMs: elapsedMs(started),
+  };
+  if (response.status === 202) {
+    logUploadWarn(sessionId ?? 'submit', 'gateway accepted but has not processed the transaction', details);
+  } else {
+    logUpload(sessionId ?? 'submit', 'gateway POST completed', details);
+  }
+  if (!isSuccessStatus(response.status) && !duplicate) {
     throw new Error(`Upload failed with status ${response.status}`);
   }
 }
@@ -157,7 +242,17 @@ async function postToGateway(gateway: string, transaction: object): Promise<void
  * counts: the dialog follows the node, and the timeout still switches gateways.
  * Returns the gateway that accepted the transaction so verification can try it first.
  */
-async function postSignedUpload(transaction: object): Promise<string> {
+async function postSignedUpload(transaction: object, sessionId?: string): Promise<string> {
+  const session = sessionId ?? 'submit';
+  const started = Date.now();
+  const gateways = orderedArweaveGateways();
+  logUpload(session, 'submit started', {
+    txId: (transaction as { id?: string }).id,
+    gateways,
+    gatewayCount: gateways.length,
+    attemptTimeoutMs: ARWEAVE_POST_TIMEOUT_MS,
+  });
+
   let successGateway: string | null = null;
   let resolveSuccess: (gateway: string) => void = () => {};
   const success = new Promise<string>((resolve) => {
@@ -165,9 +260,11 @@ async function postSignedUpload(transaction: object): Promise<string> {
   });
   let lastError: unknown;
 
-  for (const gateway of orderedArweaveGateways()) {
+  for (const gateway of gateways) {
     if (successGateway) break;
-    const attempt = postToGateway(gateway, transaction).then(() => {
+    const attemptStarted = Date.now();
+    let timedOut = false;
+    const attempt = postToGateway(gateway, transaction, session).then(() => {
       if (!successGateway) {
         successGateway = gateway;
         resolveSuccess(gateway);
@@ -175,11 +272,32 @@ async function postSignedUpload(transaction: object): Promise<string> {
     });
     void attempt.catch((error: unknown) => {
       lastError = error;
+      logUploadError(session, 'gateway attempt failed', {
+        gateway,
+        ...errorDetails(error),
+        elapsedMs: elapsedMs(attemptStarted),
+      });
     });
+    // arweave-js cannot abort an in-flight POST. Record what happened to a
+    // timed-out attempt so a late partial upload is visible in the log.
+    void attempt.then(() => {
+      if (timedOut) {
+        logUploadWarn(session, 'timed-out attempt later completed in the background', {
+          gateway,
+          elapsedMs: elapsedMs(attemptStarted),
+        });
+      }
+    }, () => {});
     try {
       await boundAttempt(Promise.race([attempt, success]), ARWEAVE_POST_TIMEOUT_MS);
     } catch (error) {
+      timedOut = true;
       lastError = error;
+      logUploadWarn(session, 'gateway attempt timed out; switched gateway without cancelling it', {
+        gateway,
+        ...errorDetails(error),
+        elapsedMs: elapsedMs(attemptStarted),
+      });
     }
     if (successGateway) break;
   }
@@ -187,8 +305,16 @@ async function postSignedUpload(transaction: object): Promise<string> {
   await Promise.resolve();
   if (successGateway) {
     markArweaveGatewayOk(successGateway);
+    logUpload(session, 'submit accepted', {
+      gateway: successGateway,
+      elapsedMs: elapsedMs(started),
+    });
     return successGateway;
   }
+  logUploadError(session, 'submit failed on all gateways', {
+    ...errorDetails(lastError),
+    elapsedMs: elapsedMs(started),
+  });
   throw lastError instanceof Error ? lastError : new Error(String(lastError ?? 'Upload failed'));
 }
 
@@ -220,29 +346,64 @@ export async function prepareUploadTransaction(
   data: Uint8Array,
   tags: UploadTag[],
   maxRewardWinston: string,
+  sessionId?: string,
 ): Promise<PreparedUpload> {
-  // Anchor + price come from whichever gateway answers first; the signed tx is valid on any of them.
-  const transaction = await withArweaveGateways(async (gateway) => {
-    const tx = await getArweaveClient(gateway).createTransaction({ data }, jwk);
-    for (const tag of tags) {
-      tx.addTag(tag.name, tag.value);
-    }
-    return tx;
-  }, readOptions);
-  if (BigInt(transaction.reward) > BigInt(maxRewardWinston)) {
-    const err = new Error(`Gateway reward ${transaction.reward} exceeds the quoted fee bound ${maxRewardWinston}`);
-    err.name = UPLOAD_FEE_TOO_HIGH_ERROR;
-    throw err;
-  }
-  await arweaveUnits.transactions.sign(transaction, jwk);
-
-  return {
-    transaction,
-    id: transaction.id,
-    data,
+  const session = sessionId ?? 'prepare';
+  const started = Date.now();
+  logUpload(session, 'preparing transaction', {
     dataSize: data.byteLength,
-    dataRoot: transaction.data_root,
-  };
+    tagNames: tags.map((tag) => tag.name),
+    maxRewardWinston,
+  });
+
+  try {
+    // Anchor + price come from whichever gateway answers first; the signed tx is valid on any of them.
+    const transaction = await withArweaveGateways(async (gateway) => {
+      logUpload(session, 'creating transaction via gateway', { gateway });
+      const tx = await getArweaveClient(gateway).createTransaction({ data }, jwk);
+      for (const tag of tags) {
+        tx.addTag(tag.name, tag.value);
+      }
+      return tx;
+    }, readOptions);
+    logUpload(session, 'transaction created', {
+      reward: transaction.reward,
+      dataRoot: transaction.data_root,
+      elapsedMs: elapsedMs(started),
+    });
+    if (BigInt(transaction.reward) > BigInt(maxRewardWinston)) {
+      const err = new Error(`Gateway reward ${transaction.reward} exceeds the quoted fee bound ${maxRewardWinston}`);
+      err.name = UPLOAD_FEE_TOO_HIGH_ERROR;
+      logUploadWarn(session, 'gateway reward exceeds the quoted fee bound', {
+        reward: transaction.reward,
+        maxRewardWinston,
+      });
+      throw err;
+    }
+    const signStarted = Date.now();
+    await arweaveUnits.transactions.sign(transaction, jwk);
+    logUpload(session, 'transaction signed', {
+      txId: transaction.id,
+      dataSize: data.byteLength,
+      dataRoot: transaction.data_root,
+      signElapsedMs: elapsedMs(signStarted),
+      elapsedMs: elapsedMs(started),
+    });
+
+    return {
+      transaction,
+      id: transaction.id,
+      data,
+      dataSize: data.byteLength,
+      dataRoot: transaction.data_root,
+    };
+  } catch (error) {
+    logUploadError(session, 'transaction preparation failed', {
+      ...errorDetails(error),
+      elapsedMs: elapsedMs(started),
+    });
+    throw error;
+  }
 }
 
 export const UPLOAD_SUBMIT_FAILED_ERROR = 'UPLOAD_SUBMIT_FAILED';
@@ -267,9 +428,18 @@ export function isUploadSubmitError(error: unknown): error is UploadSubmitError 
 }
 
 /** Posts a prepared (already signed) transaction; safe to call again for repair. */
-export async function submitPreparedUpload(prepared: PreparedUpload): Promise<{ gateway: string }> {
+export async function submitPreparedUpload(
+  prepared: PreparedUpload,
+  sessionId?: string,
+): Promise<{ gateway: string }> {
+  const session = sessionId ?? prepared.id;
+  logUpload(session, 'submitting prepared transaction', {
+    txId: prepared.id,
+    dataSize: prepared.dataSize,
+    dataRoot: prepared.dataRoot,
+  });
   try {
-    const gateway = await postSignedUpload(prepared.transaction);
+    const gateway = await postSignedUpload(prepared.transaction, session);
     return { gateway };
   } catch (error) {
     throw new UploadSubmitError(prepared, error);
@@ -286,8 +456,9 @@ export async function postUploadTransaction(
   tags: UploadTag[],
   maxRewardWinston: string,
 ): Promise<string> {
-  const prepared = await prepareUploadTransaction(jwk, data, tags, maxRewardWinston);
-  await submitPreparedUpload(prepared);
+  const sessionId = newUploadSessionId();
+  const prepared = await prepareUploadTransaction(jwk, data, tags, maxRewardWinston, sessionId);
+  await submitPreparedUpload(prepared, sessionId);
   return prepared.id;
 }
 
@@ -324,6 +495,10 @@ export type VerifyUploadOptions = {
   metadataTimeoutMs?: number;
   dataTimeoutMs?: number;
   signal?: AbortSignal;
+  /** Correlates verification with the submit stages in the exported log. */
+  sessionId?: string;
+  /** Current retry round, set internally by `verifyPreparedUpload`. */
+  round?: number;
 };
 
 class RequestTimeoutError extends Error {
@@ -466,47 +641,106 @@ async function verifyOnGateway(
 ): Promise<UploadVerificationResult> {
   const metadataTimeout = options.metadataTimeoutMs ?? VERIFY_METADATA_TIMEOUT_MS;
   const dataTimeout = options.dataTimeoutMs ?? VERIFY_DATA_TIMEOUT_MS;
+  const session = options.sessionId ?? 'verify';
+  const started = Date.now();
+  const report = (
+    reason: UploadVerificationFailureReason,
+    extra: Record<string, unknown> = {},
+  ): UploadVerificationResult => {
+    logUpload(session, `gateway verification ${reason}`, {
+      gateway,
+      txId: prepared.id,
+      round: options.round,
+      ...extra,
+      elapsedMs: elapsedMs(started),
+    });
+    return failure(reason, gateway);
+  };
 
   try {
     const metadata = await readGatewayMetadata(gateway, prepared.id, metadataTimeout, options.signal);
-    if (metadata.status === 404) return failure('not_found', gateway);
-    if (metadata.status === 410) return failure('failed', gateway);
+    logUpload(session, 'gateway metadata response', {
+      gateway,
+      txId: prepared.id,
+      round: options.round,
+      status: metadata.status,
+      remoteSize: metadata.data?.data_size,
+      remoteRoot: metadata.data?.data_root,
+      expectedSize: prepared.dataSize,
+      expectedRoot: prepared.dataRoot,
+      elapsedMs: elapsedMs(started),
+    });
+    if (metadata.status === 404) return report('not_found');
+    if (metadata.status === 410) return report('failed');
     if (metadata.status !== 200 || !metadata.data) {
-      return failure('metadata_unavailable', gateway);
+      return report('metadata_unavailable');
     }
 
     // The signed tx is the source of truth: a mismatched size/root means the
     // gateway has a different transaction than the one the user signed.
     const remoteSize = metadata.data.data_size;
     if (remoteSize != null && String(remoteSize) !== String(prepared.dataSize)) {
-      return failure('metadata_mismatch', gateway);
+      return report('metadata_mismatch', {
+        remoteSize: String(remoteSize),
+        expectedSize: prepared.dataSize,
+      });
     }
     const remoteRoot = metadata.data.data_root;
     if (prepared.dataRoot && typeof remoteRoot === 'string' && remoteRoot
       && remoteRoot !== prepared.dataRoot) {
-      return failure('metadata_mismatch', gateway);
+      return report('metadata_mismatch', {
+        remoteRoot,
+        expectedRoot: prepared.dataRoot,
+      });
     }
 
     let bytes: Uint8Array;
+    const dataStarted = Date.now();
     try {
       bytes = await readGatewayData(gateway, prepared.id, dataTimeout, options.signal);
     } catch (error) {
       if (error instanceof GatewayHttpError) {
-        return failure(error.status === 410 ? 'failed' : 'data_unavailable', gateway);
+        return report(error.status === 410 ? 'failed' : 'data_unavailable', {
+          httpStatus: error.status,
+          ...errorDetails(error),
+        });
       }
-      return failure('data_unavailable', gateway);
+      return report('data_unavailable', errorDetails(error));
     }
+    logUpload(session, 'gateway data downloaded', {
+      gateway,
+      txId: prepared.id,
+      round: options.round,
+      byteLength: bytes.byteLength,
+      expectedSize: prepared.dataSize,
+      dataElapsedMs: elapsedMs(dataStarted),
+    });
 
     if (bytes.byteLength !== prepared.dataSize) {
-      return failure('size_mismatch', gateway);
+      return report('size_mismatch', {
+        downloadedBytes: bytes.byteLength,
+        expectedBytes: prepared.dataSize,
+      });
     }
-    if (await sha256Hex(bytes) !== expectedHash) {
-      return failure('hash_mismatch', gateway);
+    const actualHash = await sha256Hex(bytes);
+    if (actualHash !== expectedHash) {
+      return report('hash_mismatch', {
+        expectedHash,
+        actualHash,
+        byteLength: bytes.byteLength,
+      });
     }
+    logUpload(session, 'gateway verification passed', {
+      gateway,
+      txId: prepared.id,
+      round: options.round,
+      byteLength: bytes.byteLength,
+      hash: actualHash,
+    });
     return { verified: true, gateway, dataSize: prepared.dataSize };
   } catch (error) {
     if (options.signal?.aborted) throw error;
-    return failure('metadata_unavailable', gateway);
+    return report('metadata_unavailable', errorDetails(error));
   }
 }
 
@@ -525,12 +759,26 @@ export async function verifyPreparedUpload(
     : configured).slice(0, VERIFY_GATEWAY_COUNT);
 
   if (gateways.length === 0) {
+    logUploadWarn('verify', 'no gateways available for verification', { txId: prepared.id });
     return { verified: false, reason: 'metadata_unavailable' };
   }
 
+  const session = options.sessionId ?? prepared.id;
+  const started = Date.now();
   const expectedHash = await sha256Hex(prepared.data);
   const rounds = Math.max(1, options.rounds ?? VERIFY_ROUNDS);
   const retryDelay = options.retryDelayMs ?? VERIFY_RETRY_DELAY_MS;
+  logUpload(session, 'verification started', {
+    txId: prepared.id,
+    dataSize: prepared.dataSize,
+    expectedHash,
+    expectedRoot: prepared.dataRoot,
+    gateways,
+    rounds,
+    retryDelayMs: retryDelay,
+    metadataTimeoutMs: options.metadataTimeoutMs ?? VERIFY_METADATA_TIMEOUT_MS,
+    dataTimeoutMs: options.dataTimeoutMs ?? VERIFY_DATA_TIMEOUT_MS,
+  });
   let lastFailure: UploadVerificationResult = { verified: false, reason: 'metadata_unavailable' };
   let definitiveFailure: UploadVerificationResult | null = null;
 
@@ -538,10 +786,22 @@ export async function verifyPreparedUpload(
     if (round > 0) {
       await delay(retryDelay, options.signal);
     }
+    logUpload(session, 'verification round started', { txId: prepared.id, round: round + 1, gateways });
     for (const gateway of gateways) {
       if (options.signal?.aborted) throw abortError();
-      const result = await verifyOnGateway(prepared, gateway, expectedHash, options);
+      const result = await verifyOnGateway(
+        prepared,
+        gateway,
+        expectedHash,
+        { ...options, sessionId: session, round: round + 1 },
+      );
       if (result.verified) {
+        logUpload(session, 'verification succeeded', {
+          txId: prepared.id,
+          gateway: result.gateway,
+          round: round + 1,
+          elapsedMs: elapsedMs(started),
+        });
         return result;
       }
       lastFailure = result;
@@ -550,9 +810,19 @@ export async function verifyPreparedUpload(
       }
     }
     if (definitiveFailure) {
+      logUploadWarn(session, 'verification stopped on a definitive mismatch', {
+        txId: prepared.id,
+        ...definitiveFailure,
+        elapsedMs: elapsedMs(started),
+      });
       return definitiveFailure;
     }
   }
 
+  logUploadWarn(session, 'verification failed on all gateways', {
+    txId: prepared.id,
+    ...lastFailure,
+    elapsedMs: elapsedMs(started),
+  });
   return lastFailure;
 }
