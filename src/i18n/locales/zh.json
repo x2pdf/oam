@@ -878,6 +878,7 @@
       "repairTitle": "继续补传",
       "repairFailed": "补传未完成，请检查网络后重试。",
       "verificationFailed": "数据校验未通过：{{reason}}",
+      "verificationPending": "交易仍在网络中处理，可保持应用开启或稍后继续。",
       "verificationNotFound": "网关暂未找到该交易",
       "verificationFailedStatus": "交易已被网关标记为失败",
       "verificationMetadataMismatch": "交易元数据与签名内容不一致",

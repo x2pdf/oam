@@ -242,14 +242,24 @@ async function postToGateway(gateway: string, transaction: object, sessionId?: s
  * counts: the dialog follows the node, and the timeout still switches gateways.
  * Returns the gateway that accepted the transaction so verification can try it first.
  */
-async function postSignedUpload(transaction: object, sessionId?: string): Promise<string> {
+async function postSignedUpload(
+  transaction: object,
+  sessionId?: string,
+  preferredGateway?: string,
+): Promise<string> {
   const session = sessionId ?? 'submit';
   const started = Date.now();
-  const gateways = orderedArweaveGateways();
+  const configured = orderedArweaveGateways();
+  // The latency probe measures the gateways we actually post to. Try its winner
+  // first instead of whichever gateway happened to succeed in an earlier run.
+  const gateways = preferredGateway
+    ? [preferredGateway, ...configured.filter((gateway) => gateway !== preferredGateway)]
+    : configured;
   logUpload(session, 'submit started', {
     txId: (transaction as { id?: string }).id,
     gateways,
     gatewayCount: gateways.length,
+    preferredGateway: preferredGateway ?? null,
     attemptTimeoutMs: ARWEAVE_POST_TIMEOUT_MS,
   });
 
@@ -431,15 +441,17 @@ export function isUploadSubmitError(error: unknown): error is UploadSubmitError 
 export async function submitPreparedUpload(
   prepared: PreparedUpload,
   sessionId?: string,
+  preferredGateway?: string,
 ): Promise<{ gateway: string }> {
   const session = sessionId ?? prepared.id;
   logUpload(session, 'submitting prepared transaction', {
     txId: prepared.id,
     dataSize: prepared.dataSize,
     dataRoot: prepared.dataRoot,
+    preferredGateway: preferredGateway ?? null,
   });
   try {
-    const gateway = await postSignedUpload(prepared.transaction, session);
+    const gateway = await postSignedUpload(prepared.transaction, session, preferredGateway);
     return { gateway };
   } catch (error) {
     throw new UploadSubmitError(prepared, error);
@@ -471,10 +483,16 @@ export async function postUploadTransaction(
 const VERIFY_METADATA_TIMEOUT_MS = 10_000;
 const VERIFY_DATA_TIMEOUT_MS = 45_000;
 const VERIFY_GATEWAY_COUNT = 2;
-const VERIFY_ROUNDS = 2;
 const VERIFY_RETRY_DELAY_MS = 2_500;
+const VERIFY_RETRY_DELAY_MAX_MS = 10_000;
+/**
+ * A fresh Arweave tx commonly answers 202 ("accepted, not yet processed") for a
+ * while. Keep polling instead of declaring failure after a couple of seconds.
+ */
+const VERIFY_POLL_TIMEOUT_MS = 120_000;
 
 export type UploadVerificationFailureReason =
+  | 'pending'
   | 'not_found'
   | 'failed'
   | 'metadata_mismatch'
@@ -490,8 +508,11 @@ export type UploadVerificationResult =
 export type VerifyUploadOptions = {
   preferredGateway?: string;
   gateways?: string[];
+  /** Max rounds; defaults to unlimited within `timeoutMs`. Tests can bound it. */
   rounds?: number;
   retryDelayMs?: number;
+  /** Overall deadline for a freshly submitted tx to become readable. */
+  timeoutMs?: number;
   metadataTimeoutMs?: number;
   dataTimeoutMs?: number;
   signal?: AbortSignal;
@@ -670,6 +691,9 @@ async function verifyOnGateway(
       expectedRoot: prepared.dataRoot,
       elapsedMs: elapsedMs(started),
     });
+    // 202 is the normal "accepted but not yet processed" response right after
+    // submission. Treat it as pending so the caller keeps polling.
+    if (metadata.status === 202) return report('pending');
     if (metadata.status === 404) return report('not_found');
     if (metadata.status === 410) return report('failed');
     if (metadata.status !== 200 || !metadata.data) {
@@ -746,8 +770,9 @@ async function verifyOnGateway(
 
 /**
  * Requires the complete signed bytes to be readable from a gateway and to match
- * the local SHA-256. Transient misses are retried once on the same gateways;
- * definitive mismatches stop immediately.
+ * the local SHA-256. Fresh transactions are usually 202 ("accepted, not yet
+ * processed"), so polling continues until `timeoutMs` or a bounded `rounds`.
+ * Definitive mismatches stop immediately.
  */
 export async function verifyPreparedUpload(
   prepared: PreparedUpload,
@@ -760,13 +785,14 @@ export async function verifyPreparedUpload(
 
   if (gateways.length === 0) {
     logUploadWarn('verify', 'no gateways available for verification', { txId: prepared.id });
-    return { verified: false, reason: 'metadata_unavailable' };
+    return { verified: false, reason: 'pending' };
   }
 
   const session = options.sessionId ?? prepared.id;
   const started = Date.now();
   const expectedHash = await sha256Hex(prepared.data);
-  const rounds = Math.max(1, options.rounds ?? VERIFY_ROUNDS);
+  const timeoutMs = options.timeoutMs ?? VERIFY_POLL_TIMEOUT_MS;
+  const maxRounds = options.rounds ?? Number.POSITIVE_INFINITY;
   const retryDelay = options.retryDelayMs ?? VERIFY_RETRY_DELAY_MS;
   logUpload(session, 'verification started', {
     txId: prepared.id,
@@ -774,32 +800,44 @@ export async function verifyPreparedUpload(
     expectedHash,
     expectedRoot: prepared.dataRoot,
     gateways,
-    rounds,
+    rounds: Number.isFinite(maxRounds) ? maxRounds : null,
+    timeoutMs,
     retryDelayMs: retryDelay,
     metadataTimeoutMs: options.metadataTimeoutMs ?? VERIFY_METADATA_TIMEOUT_MS,
     dataTimeoutMs: options.dataTimeoutMs ?? VERIFY_DATA_TIMEOUT_MS,
   });
-  let lastFailure: UploadVerificationResult = { verified: false, reason: 'metadata_unavailable' };
+  let lastFailure: UploadVerificationResult = { verified: false, reason: 'pending' };
   let definitiveFailure: UploadVerificationResult | null = null;
+  let round = 0;
+  let nextDelay = retryDelay;
 
-  for (let round = 0; round < rounds; round++) {
+  while (Date.now() - started < timeoutMs && round < maxRounds) {
     if (round > 0) {
-      await delay(retryDelay, options.signal);
+      // Back off gently so a tx that needs a minute is not hammered every 2.5s,
+      // and never wait past the overall deadline.
+      const waitMs = Math.min(nextDelay, Math.max(0, started + timeoutMs - Date.now()));
+      await delay(waitMs, options.signal);
     }
-    logUpload(session, 'verification round started', { txId: prepared.id, round: round + 1, gateways });
+    round += 1;
+    logUpload(session, 'verification round started', {
+      txId: prepared.id,
+      round,
+      gateways,
+      elapsedMs: elapsedMs(started),
+    });
     for (const gateway of gateways) {
       if (options.signal?.aborted) throw abortError();
       const result = await verifyOnGateway(
         prepared,
         gateway,
         expectedHash,
-        { ...options, sessionId: session, round: round + 1 },
+        { ...options, sessionId: session, round },
       );
       if (result.verified) {
         logUpload(session, 'verification succeeded', {
           txId: prepared.id,
           gateway: result.gateway,
-          round: round + 1,
+          round,
           elapsedMs: elapsedMs(started),
         });
         return result;
@@ -817,11 +855,13 @@ export async function verifyPreparedUpload(
       });
       return definitiveFailure;
     }
+    nextDelay = Math.min(nextDelay * 1.6, VERIFY_RETRY_DELAY_MAX_MS);
   }
 
   logUploadWarn(session, 'verification failed on all gateways', {
     txId: prepared.id,
     ...lastFailure,
+    rounds: round,
     elapsedMs: elapsedMs(started),
   });
   return lastFailure;

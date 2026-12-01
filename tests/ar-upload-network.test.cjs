@@ -7,7 +7,10 @@ function loadNetworkModule(fetchImpl) {
   return loadTypeScript('src/arweave/upload/networkProbe.ts', {
     imports: {
       '../gateway': {
-        orderedArweaveGateways: (limit) => [`https://a.test/`, `https://b.test/`, `https://c.test/`].slice(0, limit),
+        orderedArweaveGateways: (limit) => [
+          'https://a.test/', 'https://b.test/', 'https://c.test/',
+          'https://d.test/', 'https://e.test/', 'https://f.test/',
+        ].slice(0, limit),
       },
       './uploadLogger': uploadLogger,
     },
@@ -88,6 +91,7 @@ test('probe reports the fastest reachable gateway and flags unstable jitter', as
   assert.equal(result.unstable, true);
   assert.equal(result.reachableGateways, 2);
   assert.equal(result.checkedGateways, 2);
+  assert.equal(result.bestGateway, 'https://b.test/');
 });
 
 test('timeouts and unreachable gateways produce an offline card state', async () => {
@@ -139,5 +143,8 @@ test('probe uses the configured gateway order by default', async () => {
     'https://a.test/info',
     'https://b.test/info',
     'https://c.test/info',
+    'https://d.test/info',
+    'https://e.test/info',
+    'https://f.test/info',
   ]);
 });

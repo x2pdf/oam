@@ -128,6 +128,12 @@ export default function ArweaveUploadScreen() {
   const [uploadStage, setUploadStage] = useState<'idle' | 'submitting' | 'verifying'>('idle');
 
   const network = useUploadNetworkStatus(loading);
+  // The probe already measured the gateways we post to; use its winner so an
+  // upload does not default to a high-latency gateway just because it is first
+  // in the config list.
+  const uploadGateway = network.status.kind === 'ready'
+    ? (network.status.result.bestGateway ?? undefined)
+    : undefined;
 
   const hasContent = note.trim().length > 0 || pickedFile !== null;
 
@@ -138,6 +144,7 @@ export default function ArweaveUploadScreen() {
 
   const verificationReasonText = useCallback((reason: UploadVerificationFailureReason) => {
     switch (reason) {
+      case 'pending': return t('arweave.upload.verificationPending');
       case 'not_found': return t('arweave.upload.verificationNotFound');
       case 'failed': return t('arweave.upload.verificationFailedStatus');
       case 'metadata_mismatch': return t('arweave.upload.verificationMetadataMismatch');
@@ -426,10 +433,12 @@ export default function ArweaveUploadScreen() {
     }
 
     let submitted = false;
+    let submittedGateway: string | undefined;
     try {
       setUploadStage('submitting');
-      const { gateway } = await submitPreparedUpload(prepared, sessionId);
+      const { gateway } = await submitPreparedUpload(prepared, sessionId, uploadGateway);
       submitted = true;
+      submittedGateway = gateway;
       setUploadStage('verifying');
       const verification = await verifyPreparedUpload(prepared, {
         preferredGateway: gateway,
@@ -450,7 +459,7 @@ export default function ArweaveUploadScreen() {
         gateway: verification.gateway,
         totalElapsedMs: elapsedMs(uploadStarted),
       });
-      updatePending({ prepared, label: uploadFileName, submitted });
+      updatePending({ prepared, label: uploadFileName, submitted, submittedGateway });
       setRepairError(t('arweave.upload.verificationFailed', {
         reason: verificationReasonText(verification.reason),
       }));
@@ -472,7 +481,7 @@ export default function ArweaveUploadScreen() {
     setRepairVisible(true);
   }, [
     passwordLocked, password, pickedFile, arProfile, fileType, note, uploadFileName, keepLocation,
-    t, finishVerifiedUpload, updatePending, verificationReasonText,
+    uploadGateway, t, finishVerifiedUpload, updatePending, verificationReasonText,
   ]);
 
   const continuePendingUpload = useCallback(async () => {
@@ -481,19 +490,32 @@ export default function ArweaveUploadScreen() {
 
     const sessionId = newUploadSessionId('repair');
     const repairStarted = Date.now();
+    let submitted = pending.submitted;
+    let submittedGateway = pending.submittedGateway;
     logUpload(sessionId, 'repair started', {
       txId: pending.prepared.id,
-      previouslySubmitted: pending.submitted,
+      previouslySubmitted: submitted,
+      rePosting: !submitted,
       dataSize: pending.prepared.dataSize,
     });
     setRepairLoading(true);
     setRepairError(null);
-    let submitted = pending.submitted;
     try {
-      const { gateway } = await submitPreparedUpload(pending.prepared, sessionId);
-      submitted = true;
+      if (!submitted) {
+        // Nothing accepted the tx yet: re-post the exact same signed bytes.
+        const { gateway } = await submitPreparedUpload(pending.prepared, sessionId, uploadGateway);
+        submitted = true;
+        submittedGateway = gateway;
+      } else {
+        // The tx was already accepted. Re-posting would upload the whole file
+        // again and burn minutes; just keep polling the same transaction.
+        logUpload(sessionId, 'repair skips resubmit; continuing verification', {
+          txId: pending.prepared.id,
+          gateway: submittedGateway ?? null,
+        });
+      }
       const verification = await verifyPreparedUpload(pending.prepared, {
-        preferredGateway: gateway,
+        preferredGateway: submittedGateway,
         sessionId,
       });
       if (verification.verified) {
@@ -510,7 +532,7 @@ export default function ArweaveUploadScreen() {
         reason: verification.reason,
         elapsedMs: elapsedMs(repairStarted),
       });
-      updatePending({ ...pending, submitted });
+      updatePending({ ...pending, submitted, submittedGateway });
       setRepairError(t('arweave.upload.verificationFailed', {
         reason: verificationReasonText(verification.reason),
       }));
@@ -521,12 +543,12 @@ export default function ArweaveUploadScreen() {
         elapsedMs: elapsedMs(repairStarted),
       });
       console.error('Upload repair error:', error);
-      updatePending({ ...pending, submitted });
+      updatePending({ ...pending, submitted, submittedGateway });
       setRepairError(t('arweave.upload.repairFailed'));
     } finally {
       setRepairLoading(false);
     }
-  }, [pendingUpload, repairLoading, finishVerifiedUpload, updatePending, verificationReasonText, t]);
+  }, [pendingUpload, repairLoading, uploadGateway, finishVerifiedUpload, updatePending, verificationReasonText, t]);
 
   const confirmDiscardPending = useCallback(() => {
     if (pendingUpload) {

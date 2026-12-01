@@ -878,6 +878,7 @@
       "repairTitle": "Continue upload",
       "repairFailed": "The upload could not be completed. Check your network and try again.",
       "verificationFailed": "Data verification failed: {{reason}}",
+      "verificationPending": "The transaction is still being processed by the network. Keep the app open or continue later.",
       "verificationNotFound": "The gateway has not seen this transaction yet",
       "verificationFailedStatus": "The gateway marked this transaction as failed",
       "verificationMetadataMismatch": "Transaction metadata does not match the signed content",

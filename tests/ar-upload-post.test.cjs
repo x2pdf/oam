@@ -295,3 +295,44 @@ test('submitPreparedUpload returns the gateway, accepts duplicates, and keeps th
     return true;
   });
 });
+
+test('a 202 metadata response is pending and retried until the data is stored', async () => {
+  const data = new TextEncoder().encode('hello world');
+  const prepared = makePrepared(data);
+  let metadataCalls = 0;
+  const api = loadVerificationModule(async (url) => {
+    if (url.includes('/tx/')) {
+      metadataCalls += 1;
+      if (metadataCalls === 1) return { status: 202, json: async () => ({}) };
+      return { status: 200, json: async () => ({ data_size: '11', data_root: 'root-1' }) };
+    }
+    return { ok: true, status: 200, arrayBuffer: async () => data.buffer };
+  });
+
+  const result = await api.verifyPreparedUpload(prepared, { rounds: 2, retryDelayMs: 0 });
+  assert.equal(result.verified, true);
+  assert.equal(metadataCalls, 2);
+});
+
+test('submitPreparedUpload posts to the probed fastest gateway first', async () => {
+  const prepared = makePrepared(new Uint8Array([1]));
+  const calls = [];
+  const api = loadUploadModule({
+    getArweaveClient: () => ({
+      api: { post: async () => ({ status: 200 }) },
+      transactions: {
+        post: async () => {
+          calls.push('post');
+          return { status: 200 };
+        },
+      },
+    }),
+    withArweaveGateways: (op) => op('https://primary.test/'),
+    orderedArweaveGateways: () => ['https://slow.test/', 'https://fast.test/'],
+    markArweaveGatewayOk: () => {},
+  });
+
+  const accepted = await api.submitPreparedUpload(prepared, 'submit-test', 'https://fast.test/');
+  assert.equal(accepted.gateway, 'https://fast.test/');
+  assert.equal(calls.length, 1);
+});

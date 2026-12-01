@@ -10,6 +10,8 @@ export type PendingUpload = {
   label: string;
   /** True once at least one gateway accepted the signed transaction. */
   submitted: boolean;
+  /** The accepting gateway; re-verify against it instead of re-uploading. */
+  submittedGateway?: string;
 };
 
 let retained: PendingUpload | null = null;

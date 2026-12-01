@@ -14,8 +14,8 @@ export const UPLOAD_NETWORK_PROBE_TIMEOUT_MS = 5000;
 export const UPLOAD_NETWORK_PROBE_GAP_MS = 100;
 /** Re-check while the upload screen is focused; uploads are paused while one is running. */
 export const UPLOAD_NETWORK_REFRESH_MS = 45_000;
-/** Probe a few gateways, not the whole list: the card only needs a representative RTT. */
-export const UPLOAD_NETWORK_PROBE_GATEWAYS = 3;
+/** Probe every gateway the uploader can try, so the fastest candidate is never missed. */
+export const UPLOAD_NETWORK_PROBE_GATEWAYS = 6;
 
 export type GatewayLatencyProbe = {
   gateway: string;
@@ -32,6 +32,8 @@ export type UploadNetworkProbeResult = {
   reachableGateways: number;
   checkedGateways: number;
   checkedAt: number;
+  /** Fastest reachable gateway; uploads should use it, not just display it. */
+  bestGateway: string | null;
 };
 
 export type UploadNetworkProbeOptions = {
@@ -188,6 +190,7 @@ function offlineResult(checkedGateways: number, checkedAt: number): UploadNetwor
     reachableGateways: 0,
     checkedGateways,
     checkedAt,
+    bestGateway: null,
   };
 }
 
@@ -255,5 +258,6 @@ export async function probeUploadNetwork(
     reachableGateways: reachable.length,
     checkedGateways: gateways.length,
     checkedAt: now(),
+    bestGateway: best.gateway,
   };
 }
