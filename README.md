@@ -73,15 +73,15 @@ OAM 是一款专注于以太坊  `input data`  消息交互的开源工具。它
 
 ## 运行环境与平台兼容性
 
-本项目支持在以下平台打包运行，最低系统版本要求如下：
+本项目支持在以下平台打包运行，最低兼容系统版本如下：
 
-| 平台 | 安装包格式 | 最低系统版本要求 | 说明 |
-|------|------------|------------------|------|
-| **Android** | `.apk` / `.aab` | Android 7.0 (API 24) | 基于 Expo SDK 54 |
-| **iOS** | `.ipa` | iOS 16.0 | `nitro-modules` 及 CxxStdlib 要求 |
-| **Windows** | `.exe` (NSIS) | Windows 10 / 11 (x64) | 基于 Tauri 2.0 |
-| **macOS** | `.dmg` / `.app` | macOS 11.0+ (Apple Silicon) | 支持 M1/M2/M3 原生运行 |
-| **Web** | 静态资源 | 现代浏览器 | Chrome, Firefox, Safari, Edge |
+| 平台 | 安装包格式 | 最低兼容版本 | 说明 |
+|------|------------|--------------|------|
+| **iOS** | `.ipa` | **iOS 16.0** | 可在更高版本 iOS（含 iOS 27）上运行 |
+| **Android** | `.apk` / `.aab` | **Android 7.0 (API 24)** | 目标/编译 API 36（基于 Expo SDK 54） |
+| **Windows** | `.exe` (NSIS) | **Windows 10 (x64)** | 基于 Tauri 2.0，需 WebView2 运行时 |
+| **macOS** | `.dmg` / `.app` | **macOS 11.0+ (Apple Silicon)** | 支持 M1/M2/M3 原生运行 |
+| **Web** | 静态资源 | 现代浏览器 | Chrome、Firefox、Safari 15+、Edge |
 
 ---
 
