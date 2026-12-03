@@ -43,32 +43,16 @@ import {
   maxAcceptableUploadReward,
   prepareUploadTransaction,
   uploadBase64ToUint8Array,
-  verifyPreparedUpload,
   type PreparedUpload,
   type UploadVerificationFailureReason,
 } from '../transaction';
+import { useUploadManager } from '../hooks/useUploadManager';
 import {
-  uploadPreparedWithRetry,
-  type UploadProgress,
-} from '../resumableUpload';
-import {
-  deleteUploadData,
-  hasUploadData,
-  listQueuedUploads,
-  loadPreparedUploadFromQueue,
-  persistUploadData,
-  removeQueuedUpload,
-  saveQueuedUpload,
-  serializeTransaction,
-  updateQueuedUpload,
-  type QueuedUploadRecord,
-} from '../uploadQueue';
-import {
-  getRetainedPendingUpload,
-  pendingFromRecord,
-  setRetainedPendingUpload,
-  type PendingUpload,
-} from '../pendingUpload';
+  acknowledgeCompletedUpload,
+  discardPendingUpload,
+  resumePendingUpload,
+  startPreparedUpload,
+} from '../uploadManager';
 import { useUploadNetworkStatus } from '../hooks/useUploadNetworkStatus';
 import { UploadNetworkStatusCard } from '../components/UploadNetworkStatusCard';
 import { UploadPendingCard } from '../components/UploadPendingCard';
@@ -79,7 +63,6 @@ import {
   errorDetails,
   logUpload,
   logUploadError,
-  logUploadWarn,
   newUploadSessionId,
 } from '../uploadLogger';
 
@@ -108,7 +91,6 @@ export default function ArweaveUploadScreen() {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [formatMismatchVisible, setFormatMismatchVisible] = useState(false);
   const [formatMismatchActual, setFormatMismatchActual] = useState<UploadFileType | null>(null);
   const [openConfirmAfterMismatch, setOpenConfirmAfterMismatch] = useState(false);
@@ -134,17 +116,23 @@ export default function ArweaveUploadScreen() {
   const [snackbarMessage, setSnackbarMessage] = useState('');
 
   // A signed transaction that was not verified complete; repair reuses it.
-  const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(
-    () => getRetainedPendingUpload(),
-  );
+  // The manager owns the run, so leaving this screen does not stop an upload.
+  const manager = useUploadManager();
+  const [preparing, setPreparing] = useState(false);
+  const pendingUpload = manager.pending;
+  const runActive = manager.phase === 'uploading' || manager.phase === 'verifying';
+  const loading = preparing || (runActive && manager.run?.kind === 'new');
+  const repairLoading = runActive && manager.run?.kind === 'resume';
+  const uploadProgress = manager.run?.kind === 'new' ? manager.progress : null;
+  const repairProgress = manager.run?.kind === 'resume' ? manager.progress : null;
+  const uploadStage = manager.phase === 'verifying'
+    ? 'verifying'
+    : manager.phase === 'uploading' ? 'submitting' : 'idle';
+  const repairStage = manager.phase === 'verifying'
+    ? 'verifying'
+    : manager.phase === 'uploading' ? 'uploading' : 'idle';
   const [repairVisible, setRepairVisible] = useState(false);
-  const [repairLoading, setRepairLoading] = useState(false);
-  const [repairError, setRepairError] = useState<string | null>(null);
   const [discardPendingVisible, setDiscardPendingVisible] = useState(false);
-  const [uploadStage, setUploadStage] = useState<'idle' | 'submitting' | 'verifying'>('idle');
-  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
-  const [repairProgress, setRepairProgress] = useState<UploadProgress | null>(null);
-  const [repairStage, setRepairStage] = useState<'idle' | 'uploading' | 'verifying'>('idle');
 
   const network = useUploadNetworkStatus(loading || repairLoading);
   // The probe already measured the gateways we post to; use its winner so an
@@ -155,61 +143,6 @@ export default function ArweaveUploadScreen() {
     : undefined;
 
   const hasContent = note.trim().length > 0 || pickedFile !== null;
-
-  const updatePending = useCallback((next: PendingUpload | null) => {
-    setRetainedPendingUpload(next);
-    setPendingUpload(next);
-  }, []);
-
-  // Anything left in the persistent queue is an interrupted upload; offer it
-  // for continuation after an app restart, using the file copy on disk.
-  useEffect(() => {
-    if (getRetainedPendingUpload()) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const records = await listQueuedUploads();
-        let newest: QueuedUploadRecord | null = null;
-        for (const record of records) {
-          const usable = record.txJson !== null && await hasUploadData(record.id);
-          if (usable && !newest) {
-            newest = record;
-            continue;
-          }
-          await removeQueuedUpload(record.id);
-          await deleteUploadData(record.id);
-        }
-        if (!cancelled && newest) {
-          logUpload('queue', 'restored pending upload after restart', {
-            id: newest.id,
-            chunkIndex: newest.chunkIndex,
-            txPosted: newest.txPosted,
-          });
-          updatePending(pendingFromRecord(newest));
-        }
-      } catch (error) {
-        logUploadError('queue', 'could not load pending uploads', errorDetails(error));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [updatePending]);
-
-  const finishVerifiedUpload = useCallback(async (txId: string) => {
-    updatePending(null);
-    setRepairVisible(false);
-    setRepairError(null);
-    setLoading(false);
-    setUploadStage('idle');
-    setUploadProgress(null);
-    setRepairStage('idle');
-    setRepairProgress(null);
-    setPasswordVisible(false);
-    setPassword('');
-    setSuccessTxId(txId);
-    setSuccessVisible(true);
-    await removeQueuedUpload(txId);
-    await deleteUploadData(txId);
-  }, [updatePending]);
 
   const verificationReasonText = useCallback((reason: UploadVerificationFailureReason) => {
     switch (reason) {
@@ -224,6 +157,35 @@ export default function ArweaveUploadScreen() {
       default: return t('arweave.upload.uploadFailed');
     }
   }, [t]);
+
+  const repairError = manager.error
+    ? manager.error.kind === 'verification' && manager.error.verificationReason
+      ? t('arweave.upload.verificationFailed', {
+        reason: verificationReasonText(manager.error.verificationReason),
+      })
+      : manager.error.kind === 'resume'
+        ? t('arweave.upload.resumeUnavailable')
+        : manager.error.kind === 'fatal'
+          ? t('arweave.upload.uploadFailed')
+          : t('arweave.upload.repairFailed')
+    : null;
+
+  // A completed run (new or resumed) shows the success dialog.
+  useEffect(() => {
+    if (manager.phase !== 'completed' || !manager.completedTxId) return;
+    setSuccessTxId(manager.completedTxId);
+    setSuccessVisible(true);
+    setRepairVisible(false);
+    setPasswordVisible(false);
+    setPassword('');
+    setPasswordError(null);
+  }, [manager.phase, manager.completedTxId]);
+
+  // Automatic resume (app launch/foreground) still shows progress if the user
+  // is looking at this screen.
+  useEffect(() => {
+    if (repairLoading && pendingUpload) setRepairVisible(true);
+  }, [repairLoading, pendingUpload]);
 
   const loadFeeAndBalance = useCallback(async () => {
     if (!arProfile || !pickedFile) return;
@@ -368,7 +330,6 @@ export default function ArweaveUploadScreen() {
 
   const handleUploadPress = useCallback(() => {
     if (pendingUpload) {
-      setRepairError(null);
       setRepairVisible(true);
       return;
     }
@@ -414,7 +375,7 @@ export default function ArweaveUploadScreen() {
       return;
     }
 
-    setLoading(true);
+    setPreparing(true);
     setPasswordError(null);
 
     const sessionId = newUploadSessionId();
@@ -435,7 +396,7 @@ export default function ArweaveUploadScreen() {
         name: error?.name,
         elapsedMs: elapsedMs(uploadStarted),
       });
-      setLoading(false);
+      setPreparing(false);
       setPassword('');
       if (error?.name === NO_KEYSTORE_ERROR) {
         setPasswordError(t('arweave.upload.noKeystore'));
@@ -479,8 +440,7 @@ export default function ArweaveUploadScreen() {
         elapsedMs: elapsedMs(uploadStarted),
       });
       console.error('Upload prepare error:', error);
-      setLoading(false);
-      setUploadStage('idle');
+      setPreparing(false);
       setPasswordError(
         isUploadFeeTooHighError(error)
           ? t('arweave.upload.feeTooHigh')
@@ -489,293 +449,50 @@ export default function ArweaveUploadScreen() {
       return;
     }
 
-    const queueId = prepared.id;
     const dataBase64 = keepLocation ? pickedFile.originalBase64 : pickedFile.base64;
-    // Persist first so a retry — even after an app restart — can resume from
-    // the last accepted chunk. A storage failure only loses resume support.
-    let queued = false;
+    let result: Awaited<ReturnType<typeof startPreparedUpload>>;
     try {
-      const persisted = await persistUploadData(queueId, dataBase64);
-      const txJson = serializeTransaction(prepared.transaction);
-      if (persisted && txJson) {
-        const now = Date.now();
-        await saveQueuedUpload({
-          id: queueId,
-          txId: prepared.id,
-          label: uploadFileName,
-          txJson,
-          dataRoot: prepared.dataRoot,
-          dataSize: prepared.dataSize,
-          totalChunks: 0,
-          txPosted: false,
-          chunkIndex: 0,
-          submittedGateway: null,
-          attempts: 0,
-          lastError: null,
-          createdAt: now,
-          updatedAt: now,
-        });
-        queued = true;
-      } else if (persisted) {
-        void deleteUploadData(queueId);
-      }
-    } catch (error) {
-      logUploadWarn('queue', 'could not persist the upload for resume', {
-        txId: queueId,
-        ...errorDetails(error),
-      });
-    }
-
-    const progress: UploadProgress = { txPosted: false, chunkIndex: 0, totalChunks: 0 };
-    const onProgress = async (next: UploadProgress) => {
-      progress.txPosted = next.txPosted;
-      progress.chunkIndex = next.chunkIndex;
-      progress.totalChunks = next.totalChunks;
-      setUploadProgress({ ...next });
-      if (queued) {
-        await updateQueuedUpload(queueId, {
-          txPosted: next.txPosted,
-          chunkIndex: next.chunkIndex,
-          totalChunks: next.totalChunks,
-        });
-      }
-    };
-
-    let submittedGateway: string | undefined;
-    try {
-      setUploadStage('submitting');
-      const result = await uploadPreparedWithRetry(prepared, {
+      result = await startPreparedUpload({
+        prepared,
+        dataBase64,
+        label: uploadFileName,
+        sessionId,
         preferredGateway: uploadGateway,
-        sessionId,
-        state: { txPosted: false, chunkIndex: 0 },
-        onProgress,
       });
-      submittedGateway = result.gateway;
-      if (queued) {
-        await updateQueuedUpload(queueId, {
-          txPosted: result.state.txPosted,
-          chunkIndex: result.state.chunkIndex,
-          totalChunks: result.totalChunks,
-          submittedGateway: result.gateway,
-          attempts: result.attempts,
-        });
-      }
-      setUploadStage('verifying');
-      const verification = await verifyPreparedUpload(prepared, {
-        preferredGateway: result.gateway,
-        sessionId,
-      });
-      if (verification.verified) {
-        logUpload(sessionId, 'upload verified successfully', {
-          txId: prepared.id,
-          gateway: verification.gateway,
-          totalElapsedMs: elapsedMs(uploadStarted),
-        });
-        await finishVerifiedUpload(prepared.id);
-        return;
-      }
-      logUploadError(sessionId, 'upload left pending after failed verification', {
-        txId: prepared.id,
-        reason: verification.reason,
-        gateway: verification.gateway,
-        totalElapsedMs: elapsedMs(uploadStarted),
-      });
-      updatePending({
-        id: queueId,
-        txId: prepared.id,
-        label: uploadFileName,
-        submitted: result.state.txPosted,
-        submittedGateway: result.gateway,
-        chunkIndex: result.state.chunkIndex,
-        totalChunks: result.totalChunks,
-        dataSize: prepared.dataSize,
-        prepared,
-      });
-      setRepairError(t('arweave.upload.verificationFailed', {
-        reason: verificationReasonText(verification.reason),
-      }));
     } catch (error) {
-      logUploadError(sessionId, 'upload submit/verify threw', {
+      logUploadError(sessionId, 'upload run threw', {
         ...errorDetails(error),
-        totalElapsedMs: elapsedMs(uploadStarted),
+        elapsedMs: elapsedMs(uploadStarted),
       });
-      console.error('Upload submit/verify error:', error);
-      if (queued) {
-        await updateQueuedUpload(queueId, {
-          txPosted: progress.txPosted,
-          chunkIndex: progress.chunkIndex,
-          totalChunks: progress.totalChunks,
-          submittedGateway: submittedGateway ?? null,
-          lastError: error instanceof Error ? error.message : String(error),
-        });
-      }
-      updatePending({
-        id: queueId,
-        txId: prepared.id,
-        label: uploadFileName,
-        submitted: progress.txPosted,
-        submittedGateway,
-        chunkIndex: progress.chunkIndex,
-        totalChunks: progress.totalChunks || undefined,
-        dataSize: prepared.dataSize,
-        prepared,
-      });
-      setRepairError(t('arweave.upload.uploadFailed'));
+      console.error('Upload run error:', error);
+      setPreparing(false);
+      setPasswordError(t('arweave.upload.uploadFailed'));
+      return;
     }
 
-    setLoading(false);
-    setUploadStage('idle');
-    setUploadProgress(null);
+    setPreparing(false);
+    if (result === 'busy') {
+      setPasswordError(t('arweave.upload.uploadFailed'));
+      return;
+    }
+
     setPasswordVisible(false);
     setPassword('');
-    setRepairVisible(true);
+    if (result !== 'completed') setRepairVisible(true);
   }, [
     passwordLocked, password, pickedFile, arProfile, fileType, note, uploadFileName, keepLocation,
-    uploadGateway, t, finishVerifiedUpload, updatePending, verificationReasonText,
+    uploadGateway, t,
   ]);
 
   const continuePendingUpload = useCallback(async () => {
-    const pending = pendingUpload;
-    if (!pending || repairLoading) return;
-
-    const sessionId = newUploadSessionId('repair');
-    const repairStarted = Date.now();
-    let prepared = pending.prepared;
-    let record: QueuedUploadRecord | null = null;
-    let submittedGateway = pending.submittedGateway;
-    const progress: UploadProgress = {
-      txPosted: pending.submitted,
-      chunkIndex: pending.chunkIndex,
-      totalChunks: pending.totalChunks ?? 0,
-    };
-    setRepairLoading(true);
-    setRepairError(null);
-    setRepairStage('uploading');
-    setRepairProgress(progress);
-    try {
-      const records = await listQueuedUploads();
-      record = records.find((item) => item.id === pending.id) ?? null;
-      if (!prepared) {
-        // After an app restart the signed transaction is rebuilt from the
-        // queue and the file copy; nothing needs to be signed again.
-        prepared = (record ? await loadPreparedUploadFromQueue(record) : null) ?? undefined;
-        if (!prepared) {
-          setRepairError(t('arweave.upload.resumeUnavailable'));
-          return;
-        }
-      }
-      // The queue is the source of truth: chunks may have been accepted after
-      // the screen state was last updated.
-      if (record) {
-        progress.txPosted = record.txPosted;
-        progress.chunkIndex = record.chunkIndex;
-        progress.totalChunks = record.totalChunks || progress.totalChunks;
-        submittedGateway = record.submittedGateway ?? submittedGateway;
-      }
-      setRepairProgress({ ...progress });
-      const queued = record !== null;
-
-      logUpload(sessionId, 'repair started', {
-        txId: pending.txId,
-        txPosted: progress.txPosted,
-        resumeFromChunk: progress.chunkIndex,
-        dataSize: prepared.dataSize,
-      });
-
-      const onProgress = async (next: UploadProgress) => {
-        progress.txPosted = next.txPosted;
-        progress.chunkIndex = next.chunkIndex;
-        progress.totalChunks = next.totalChunks;
-        setRepairProgress({ ...next });
-        if (queued) {
-          await updateQueuedUpload(pending.id, {
-            txPosted: next.txPosted,
-            chunkIndex: next.chunkIndex,
-            totalChunks: next.totalChunks,
-          });
-        }
-      };
-
-      const result = await uploadPreparedWithRetry(prepared, {
-        preferredGateway: pending.submittedGateway ?? uploadGateway,
-        sessionId,
-        state: { txPosted: progress.txPosted, chunkIndex: progress.chunkIndex },
-        onProgress,
-      });
-      submittedGateway = result.gateway;
-      if (queued) {
-        await updateQueuedUpload(pending.id, {
-          txPosted: result.state.txPosted,
-          chunkIndex: result.state.chunkIndex,
-          totalChunks: result.totalChunks,
-          submittedGateway: result.gateway,
-          attempts: result.attempts,
-        });
-      }
-
-      setRepairStage('verifying');
-      const verification = await verifyPreparedUpload(prepared, {
-        preferredGateway: result.gateway,
-        sessionId,
-      });
-      if (verification.verified) {
-        logUpload(sessionId, 'repair verified successfully', {
-          txId: pending.txId,
-          gateway: verification.gateway,
-          elapsedMs: elapsedMs(repairStarted),
-        });
-        await finishVerifiedUpload(pending.txId);
-        return;
-      }
-      logUploadError(sessionId, 'repair verification failed', {
-        txId: pending.txId,
-        reason: verification.reason,
-        elapsedMs: elapsedMs(repairStarted),
-      });
-      updatePending({
-        ...pending,
-        submitted: result.state.txPosted,
-        submittedGateway: result.gateway,
-        chunkIndex: result.state.chunkIndex,
-        totalChunks: result.totalChunks,
-        prepared,
-      });
-      if (queued) {
-        await updateQueuedUpload(pending.id, { lastError: `verification:${verification.reason}` });
-      }
-      setRepairError(t('arweave.upload.verificationFailed', {
-        reason: verificationReasonText(verification.reason),
-      }));
-    } catch (error) {
-      logUploadError(sessionId, 'repair threw', {
-        txId: pending.txId,
-        ...errorDetails(error),
-        elapsedMs: elapsedMs(repairStarted),
-      });
-      console.error('Upload repair error:', error);
-      updatePending({
-        ...pending,
-        submitted: progress.txPosted,
-        submittedGateway,
-        chunkIndex: progress.chunkIndex,
-        totalChunks: progress.totalChunks || pending.totalChunks,
-        prepared: prepared ?? pending.prepared,
-      });
-      if (record) {
-        await updateQueuedUpload(pending.id, {
-          txPosted: progress.txPosted,
-          chunkIndex: progress.chunkIndex,
-          totalChunks: progress.totalChunks,
-          lastError: error instanceof Error ? error.message : String(error),
-        });
-      }
-      setRepairError(t('arweave.upload.repairFailed'));
-    } finally {
-      setRepairLoading(false);
-      setRepairStage('idle');
-      setRepairProgress(null);
-    }
-  }, [pendingUpload, repairLoading, uploadGateway, finishVerifiedUpload, updatePending, verificationReasonText, t]);
+    if (!pendingUpload || repairLoading) return;
+    logUpload('pending', 'continuing incomplete upload', {
+      txId: pendingUpload.txId,
+      submitted: pendingUpload.submitted,
+      chunkIndex: pendingUpload.chunkIndex,
+    });
+    await resumePendingUpload({ force: true });
+  }, [pendingUpload, repairLoading]);
 
   const confirmDiscardPending = useCallback(() => {
     if (pendingUpload) {
@@ -783,14 +500,11 @@ export default function ArweaveUploadScreen() {
         txId: pendingUpload.txId,
         submitted: pendingUpload.submitted,
       });
-      void removeQueuedUpload(pendingUpload.id);
-      void deleteUploadData(pendingUpload.id);
     }
-    updatePending(null);
+    void discardPendingUpload();
     setRepairVisible(false);
-    setRepairError(null);
     setDiscardPendingVisible(false);
-  }, [pendingUpload, updatePending]);
+  }, [pendingUpload]);
 
   const handleCancel = useCallback(() => {
     if (hasContent) {
@@ -917,10 +631,7 @@ export default function ArweaveUploadScreen() {
           {pendingUpload ? (
             <UploadPendingCard
               pending={pendingUpload}
-              onContinue={() => {
-                setRepairError(null);
-                setRepairVisible(true);
-              }}
+              onContinue={() => setRepairVisible(true)}
               onDiscard={() => setDiscardPendingVisible(true)}
             />
           ) : null}
@@ -1219,6 +930,7 @@ export default function ArweaveUploadScreen() {
         visible={successVisible}
         onDismiss={() => {
           setSuccessVisible(false);
+          acknowledgeCompletedUpload();
           navigation.goBack();
         }}
         title={t('arweave.upload.verifiedSuccess')}
@@ -1235,6 +947,7 @@ export default function ArweaveUploadScreen() {
             label: t('common.ok'),
             onPress: () => {
               setSuccessVisible(false);
+              acknowledgeCompletedUpload();
               navigation.goBack();
             },
           },

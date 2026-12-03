@@ -656,7 +656,9 @@ function failure(
   return { verified: false, reason, gateway };
 }
 
-function isDefinitiveFailure(reason: UploadVerificationFailureReason): boolean {
+export function isDefinitiveVerificationFailure(
+  reason: UploadVerificationFailureReason,
+): boolean {
   return reason === 'failed'
     || reason === 'metadata_mismatch'
     || reason === 'size_mismatch'
@@ -852,7 +854,7 @@ export async function verifyPreparedUpload(
         return result;
       }
       lastFailure = result;
-      if (!result.verified && isDefinitiveFailure(result.reason) && !definitiveFailure) {
+      if (!result.verified && isDefinitiveVerificationFailure(result.reason) && !definitiveFailure) {
         definitiveFailure = result;
       }
     }

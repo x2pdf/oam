@@ -40,7 +40,8 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-background-task"
     ]
   }
 }

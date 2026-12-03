@@ -34,6 +34,8 @@ export type QueuedUploadRecord = {
   submittedGateway: string | null;
   attempts: number;
   lastError: string | null;
+  /** A gateway rejected the data permanently; never auto-resume this record. */
+  fatal?: boolean;
   createdAt: number;
   updatedAt: number;
 };

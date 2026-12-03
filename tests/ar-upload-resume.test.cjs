@@ -169,3 +169,12 @@ test('a fatal gateway error is not retried', async () => {
   );
   assert.deepEqual(calls, [`${GATEWAY}tx`, `${GATEWAY}chunk`]);
 });
+
+test('the chunk count helper matches the signed transaction layout', async () => {
+  const small = await signedTransaction(1024);
+  const large = await signedTransaction(300 * 1024);
+  const api = loadUploader(async () => reply(200));
+
+  assert.equal(await api.countPreparedUploadChunks(small.prepared), 1);
+  assert.equal(await api.countPreparedUploadChunks(large.prepared), 2);
+});

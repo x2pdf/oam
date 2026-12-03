@@ -18,6 +18,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import SplashScreen from './src/components/SplashScreen';
 import { ImageLightboxHost } from './src/components/ImageLightbox';
 import { clearTempLogFiles, flushLogs } from './src/utils/logger';
+import { initializeUploadManager } from './src/arweave/upload/uploadManager';
 
 const SPLASH_MIN_DURATION_MS = 2000;
 
@@ -84,6 +85,11 @@ export default function App() {
       } catch (e) {
         console.warn('Failed to initialize cache database:', e);
       }
+      // Resume an upload that was interrupted while the app was backgrounded or
+      // killed. The signed transaction is on disk, so no password is needed.
+      await initializeUploadManager().catch((e) => {
+        console.warn('Failed to initialize the upload manager:', e);
+      });
     })();
   }, []);
 

@@ -170,6 +170,12 @@ async function ensureChunks(transaction: UploadTransaction, data: Uint8Array): P
   await transaction.prepareChunks(data);
 }
 
+/** Number of 256 KiB merkle chunks a prepared upload will send. */
+export async function countPreparedUploadChunks(prepared: PreparedUpload): Promise<number> {
+  await ensureChunks(prepared.transaction, prepared.data);
+  return prepared.transaction.chunks?.chunks.length ?? 0;
+}
+
 function buildTransactionBody(
   transaction: UploadTransaction,
   data: Uint8Array,
