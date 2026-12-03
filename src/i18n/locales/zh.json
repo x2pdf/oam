@@ -864,6 +864,10 @@
         "hint": "仅检测与 Arweave 网关的连接延迟，不代表实际上传速度。"
       },
       "verifying": "正在校验上传数据…",
+      "uploading": "正在上传…",
+      "uploadingProgress": "正在上传… {{done}}/{{total}} 个分块",
+      "pendingProgress": "已上传 {{done}}/{{total}} 个分块",
+      "resumeUnavailable": "本地保存的上传数据已不可用，请重新选择文件上传。",
       "verifiedSuccess": "上传完成",
       "verifiedHint": "数据已通过完整性校验，可在 Arweave 区块浏览器查看。",
       "pendingSubmittedTitle": "上传未完成校验",

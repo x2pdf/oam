@@ -864,6 +864,10 @@
         "hint": "This is only the latency to Arweave gateways, not upload speed."
       },
       "verifying": "Verifying uploaded data…",
+      "uploading": "Uploading…",
+      "uploadingProgress": "Uploading… {{done}}/{{total}} chunks",
+      "pendingProgress": "Uploaded {{done}}/{{total}} chunks",
+      "resumeUnavailable": "The saved upload data is no longer available. Please select the file and upload it again.",
       "verifiedSuccess": "Upload Complete",
       "verifiedHint": "The data passed an integrity check. You can look it up in an Arweave block explorer.",
       "pendingSubmittedTitle": "Upload not verified",

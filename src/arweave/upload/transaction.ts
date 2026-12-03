@@ -336,6 +336,15 @@ export type UploadTransaction = {
   data_root: string;
   reward: string;
   addTag(name: string, value: string): void;
+  /**
+   * The signed transaction keeps its merkle chunks in memory; the resumable
+   * uploader posts them one by one and needs them after a restart, when the
+   * transaction is reconstructed from its JSON.
+   */
+  chunks?: { data_root?: Uint8Array; chunks: unknown[] };
+  toJSON?: () => Record<string, unknown>;
+  prepareChunks?: (data: Uint8Array) => Promise<void>;
+  getChunk?: (index: number, data: Uint8Array) => Record<string, string>;
 };
 
 /** Everything needed to re-post the exact same signed transaction during repair. */

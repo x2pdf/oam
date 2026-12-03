@@ -46,11 +46,19 @@ export function UploadPendingCard({ pending, onContinue, onDiscard }: Props) {
         {t('arweave.upload.pendingKeep')}
       </Text>
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 6 }} selectable>
-        {t('arweave.upload.pendingTxId', { id: shortenTxId(pending.prepared.id) })}
+        {t('arweave.upload.pendingTxId', { id: shortenTxId(pending.txId) })}
       </Text>
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }} numberOfLines={1}>
         {t('arweave.upload.pendingContent', { name: pending.label })}
       </Text>
+      {pending.totalChunks && pending.totalChunks > 0 ? (
+        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
+          {t('arweave.upload.pendingProgress', {
+            done: Math.min(pending.chunkIndex, pending.totalChunks),
+            total: pending.totalChunks,
+          })}
+        </Text>
+      ) : null}
 
       <View style={styles.actions}>
         <Button mode="outlined" compact onPress={onDiscard} style={styles.action}>
