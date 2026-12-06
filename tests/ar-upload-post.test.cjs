@@ -236,6 +236,37 @@ test('verification rejects truncated and corrupted data even with a 200 response
   assert.equal(badHash.reason, 'hash_mismatch');
 });
 
+test('an empty 200 body is a retryable wait, not a definitive size mismatch', async () => {
+  const data = new TextEncoder().encode('hello world');
+  const prepared = makePrepared(data);
+
+  const empty = loadVerificationModule(verificationFetch({
+    metadata: { data_size: '11', data_root: 'root-1' },
+    bytes: new Uint8Array(0),
+  }));
+  const emptyResult = await empty.verifyPreparedUpload(prepared, { rounds: 1, retryDelayMs: 0 });
+  assert.equal(emptyResult.verified, false);
+  assert.equal(emptyResult.reason, 'data_unavailable');
+  assert.equal(empty.isDefinitiveVerificationFailure(emptyResult.reason), false);
+
+  let dataCalls = 0;
+  const seeding = loadVerificationModule(async (url) => {
+    if (url.includes('/tx/')) {
+      return { status: 200, json: async () => ({ data_size: '11', data_root: 'root-1' }) };
+    }
+    dataCalls += 1;
+    const view = dataCalls === 1 ? new Uint8Array(0) : data;
+    return {
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength),
+    };
+  });
+  const seeded = await seeding.verifyPreparedUpload(prepared, { rounds: 3, retryDelayMs: 0 });
+  assert.equal(seeded.verified, true);
+  assert.ok(dataCalls >= 2);
+});
+
 test('verification retries transient misses but stops on a signed-root mismatch', async () => {
   const data = new TextEncoder().encode('hello world');
   const prepared = makePrepared(data);

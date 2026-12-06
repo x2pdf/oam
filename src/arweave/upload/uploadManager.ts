@@ -100,9 +100,17 @@ let activeRun: { id: string; controller: AbortController } | null = null;
 let initPromise: Promise<void> | null = null;
 let appStateSubscription: { remove: () => void } | null = null;
 let autoResumeAttempts = 0;
+let autoResumeLimitLogged = false;
+let autoResumeFatalLogged = false;
 let keepAwake = false;
 // Guards the async gap between the caller and `executeRun` setting activeRun.
 let runStarting = false;
+
+function resetAutoResume(): void {
+  autoResumeAttempts = 0;
+  autoResumeLimitLogged = false;
+  autoResumeFatalLogged = false;
+}
 
 function update(patch: Partial<UploadManagerSnapshot>): void {
   snapshot = { ...snapshot, ...patch, revision: snapshot.revision + 1 };
@@ -194,7 +202,7 @@ async function completeUpload(uploadId: string, txId: string): Promise<void> {
   });
   await deleteUploadData(uploadId);
   setRetainedPendingUpload(null);
-  autoResumeAttempts = 0;
+  resetAutoResume();
   update({
     phase: 'completed',
     run: null,
@@ -396,7 +404,7 @@ export async function startPreparedUpload(
 async function startPreparedUploadInner(
   input: StartPreparedUploadInput,
 ): Promise<UploadRunResult> {
-  autoResumeAttempts = 0;
+  resetAutoResume();
 
   const totalChunks = await countPreparedUploadChunks(input.prepared);
   const now = Date.now();
@@ -496,6 +504,7 @@ async function resumePendingUploadInner(
       await updateQueuedUpload(record.id, { fatal: false, lastError: null }).catch(() => {});
     }
     record = { ...record, fatal: false, lastError: null };
+    resetAutoResume();
   }
 
   const prepared = pending.prepared ?? (await loadPreparedUploadFromQueue(record)) ?? undefined;
@@ -566,18 +575,38 @@ export async function autoResumeQueuedUpload(): Promise<void> {
   const pending = snapshot.pending ?? getRetainedPendingUpload();
   if (!pending || activeRun) return;
   if (autoResumeAttempts >= AUTO_RESUME_LIMIT) {
-    logUpload('auto-resume', 'automatic resume limit reached for this session', {
-      uploadId: pending.id,
-      attempts: autoResumeAttempts,
-    });
+    if (!autoResumeLimitLogged) {
+      autoResumeLimitLogged = true;
+      logUpload('auto-resume', 'automatic resume limit reached for this session', {
+        uploadId: pending.id,
+        attempts: autoResumeAttempts,
+      });
+    }
     return;
   }
+
+  // A permanently rejected upload only continues from a manual retry, so it
+  // must not spend the automatic attempts.
+  const records = await listQueuedUploads().catch(() => []);
+  const stored = records.find((item) => item.id === pending.id);
+  if (stored?.fatal) {
+    if (!autoResumeFatalLogged) {
+      autoResumeFatalLogged = true;
+      logUpload('auto-resume', 'skipping an upload that needs a manual retry', {
+        uploadId: pending.id,
+        lastError: stored.lastError,
+      });
+    }
+    return;
+  }
+
   autoResumeAttempts += 1;
   logUpload('auto-resume', 'resuming a pending upload', {
     uploadId: pending.id,
     attempt: autoResumeAttempts,
   });
-  await resumePendingUpload({ force: false });
+  const result = await resumePendingUpload({ force: false });
+  if (result === 'busy') autoResumeAttempts -= 1;
 }
 
 async function reconcileQueue(): Promise<void> {

@@ -10,12 +10,12 @@ import {
   useTheme,
   Snackbar,
   ActivityIndicator,
-  Dialog,
 } from 'react-native-paper';
 import * as Clipboard from 'expo-clipboard';
 import { useTranslation } from 'react-i18next';
 import { scrollFill } from '../theme/scroll';
 import { ListColumn, useListColumnLayout } from '../theme/layout';
+import { AppModal } from '../components/AppModal';
 import {
   clearLogs,
   exportLogs,
@@ -162,16 +162,24 @@ export default function AppLogsScreen() {
         </ListColumn>
       </ScrollView>
 
-      <Dialog visible={clearVisible} onDismiss={() => setClearVisible(false)}>
-        <Dialog.Title>{t('log.clearTitle')}</Dialog.Title>
-        <Dialog.Content>
-          <Text variant="bodyMedium">{t('log.clearMsg')}</Text>
-        </Dialog.Content>
-        <Dialog.Actions>
-          <Button onPress={() => setClearVisible(false)}>{t('common.cancel')}</Button>
-          <Button onPress={() => void handleClear()}>{t('common.confirm')}</Button>
-        </Dialog.Actions>
-      </Dialog>
+      <AppModal
+        visible={clearVisible}
+        onDismiss={() => setClearVisible(false)}
+        title={t('log.clearTitle')}
+        actions={[
+          { label: t('common.cancel'), onPress: () => setClearVisible(false) },
+          {
+            label: t('common.delete'),
+            onPress: handleClear,
+            mode: 'contained',
+            style: { backgroundColor: theme.colors.error },
+          },
+        ]}
+      >
+        <Text variant="bodyMedium" style={styles.dialogMessage}>
+          {t('log.clearMsg')}
+        </Text>
+      </AppModal>
 
       <Snackbar visible={snackbar.length > 0} onDismiss={() => setSnackbar('')} duration={2500}>
         {snackbar}
@@ -190,6 +198,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   button: { flexShrink: 1 },
   spacer: { height: 12 },
+  dialogMessage: { textAlign: 'center' },
   previewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   previewScroll: { maxHeight: 320, marginTop: 12, backgroundColor: 'rgba(127,127,127,0.08)', borderRadius: 8 },
   preview: { fontFamily: 'monospace', fontSize: 11, lineHeight: 16, padding: 12 },

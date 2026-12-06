@@ -639,13 +639,17 @@ async function readGatewayData(
   id: string,
   timeoutMs: number,
   signal: AbortSignal | undefined,
-): Promise<Uint8Array> {
+): Promise<{ bytes: Uint8Array; status: number; contentLength: string | null }> {
   return runWithTimeout(timeoutMs, signal, async (requestSignal) => {
     const response = await fetch(`${gateway}${id}`, { signal: requestSignal });
     if (!response.ok) {
       throw new GatewayHttpError(response.status);
     }
-    return new Uint8Array(await response.arrayBuffer());
+    return {
+      bytes: new Uint8Array(await response.arrayBuffer()),
+      status: response.status,
+      contentLength: response.headers?.get?.('content-length') ?? null,
+    };
   });
 }
 
@@ -730,9 +734,16 @@ async function verifyOnGateway(
     }
 
     let bytes: Uint8Array;
+    let httpStatus: number;
+    let contentLength: string | null;
     const dataStarted = Date.now();
     try {
-      bytes = await readGatewayData(gateway, prepared.id, dataTimeout, options.signal);
+      ({ bytes, status: httpStatus, contentLength } = await readGatewayData(
+        gateway,
+        prepared.id,
+        dataTimeout,
+        options.signal,
+      ));
     } catch (error) {
       if (error instanceof GatewayHttpError) {
         return report(error.status === 410 ? 'failed' : 'data_unavailable', {
@@ -746,11 +757,21 @@ async function verifyOnGateway(
       gateway,
       txId: prepared.id,
       round: options.round,
+      httpStatus,
+      contentLength,
       byteLength: bytes.byteLength,
       expectedSize: prepared.dataSize,
       dataElapsedMs: elapsedMs(dataStarted),
     });
 
+    // Gateways answer 200 with an empty body while a freshly indexed
+    // transaction is not seeded yet; that is a wait, not a mismatch.
+    if (bytes.byteLength === 0 && prepared.dataSize > 0) {
+      return report('data_unavailable', {
+        downloadedBytes: 0,
+        expectedBytes: prepared.dataSize,
+      });
+    }
     if (bytes.byteLength !== prepared.dataSize) {
       return report('size_mismatch', {
         downloadedBytes: bytes.byteLength,
