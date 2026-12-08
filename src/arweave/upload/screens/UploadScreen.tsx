@@ -44,7 +44,6 @@ import {
   prepareUploadTransaction,
   uploadBase64ToUint8Array,
   type PreparedUpload,
-  type UploadVerificationFailureReason,
 } from '../transaction';
 import { useUploadManager } from '../hooks/useUploadManager';
 import {
@@ -120,17 +119,11 @@ export default function ArweaveUploadScreen() {
   const manager = useUploadManager();
   const [preparing, setPreparing] = useState(false);
   const pendingUpload = manager.pending;
-  const runActive = manager.phase === 'uploading' || manager.phase === 'verifying';
+  const runActive = manager.phase === 'uploading';
   const loading = preparing || (runActive && manager.run?.kind === 'new');
   const repairLoading = runActive && manager.run?.kind === 'resume';
   const uploadProgress = manager.run?.kind === 'new' ? manager.progress : null;
   const repairProgress = manager.run?.kind === 'resume' ? manager.progress : null;
-  const uploadStage = manager.phase === 'verifying'
-    ? 'verifying'
-    : manager.phase === 'uploading' ? 'submitting' : 'idle';
-  const repairStage = manager.phase === 'verifying'
-    ? 'verifying'
-    : manager.phase === 'uploading' ? 'uploading' : 'idle';
   const [repairVisible, setRepairVisible] = useState(false);
   const [discardPendingVisible, setDiscardPendingVisible] = useState(false);
 
@@ -144,30 +137,12 @@ export default function ArweaveUploadScreen() {
 
   const hasContent = note.trim().length > 0 || pickedFile !== null;
 
-  const verificationReasonText = useCallback((reason: UploadVerificationFailureReason) => {
-    switch (reason) {
-      case 'pending': return t('arweave.upload.verificationPending');
-      case 'not_found': return t('arweave.upload.verificationNotFound');
-      case 'failed': return t('arweave.upload.verificationFailedStatus');
-      case 'metadata_mismatch': return t('arweave.upload.verificationMetadataMismatch');
-      case 'metadata_unavailable': return t('arweave.upload.verificationMetadataUnavailable');
-      case 'data_unavailable': return t('arweave.upload.verificationDataUnavailable');
-      case 'size_mismatch': return t('arweave.upload.verificationSizeMismatch');
-      case 'hash_mismatch': return t('arweave.upload.verificationHashMismatch');
-      default: return t('arweave.upload.uploadFailed');
-    }
-  }, [t]);
-
   const repairError = manager.error
-    ? manager.error.kind === 'verification' && manager.error.verificationReason
-      ? t('arweave.upload.verificationFailed', {
-        reason: verificationReasonText(manager.error.verificationReason),
-      })
-      : manager.error.kind === 'resume'
-        ? t('arweave.upload.resumeUnavailable')
-        : manager.error.kind === 'fatal'
-          ? t('arweave.upload.uploadFailed')
-          : t('arweave.upload.repairFailed')
+    ? manager.error.kind === 'resume'
+      ? t('arweave.upload.resumeUnavailable')
+      : manager.error.kind === 'fatal'
+        ? t('arweave.upload.uploadFailed')
+        : t('arweave.upload.repairFailed')
     : null;
 
   // A completed run (new or resumed) shows the success dialog.
@@ -892,14 +867,12 @@ export default function ArweaveUploadScreen() {
         ) : null}
         {loading ? (
           <HelperText type="info" visible>
-            {uploadStage === 'verifying'
-              ? t('arweave.upload.verifying')
-              : uploadProgress && uploadProgress.totalChunks > 0
-                ? t('arweave.upload.uploadingProgress', {
-                  done: uploadProgress.chunkIndex,
-                  total: uploadProgress.totalChunks,
-                })
-                : t('arweave.upload.uploading')}
+            {uploadProgress && uploadProgress.totalChunks > 0
+              ? t('arweave.upload.uploadingProgress', {
+                done: uploadProgress.chunkIndex,
+                total: uploadProgress.totalChunks,
+              })
+              : t('arweave.upload.uploading')}
           </HelperText>
         ) : null}
       </AppModal>
@@ -1008,14 +981,12 @@ export default function ArweaveUploadScreen() {
           ) : null}
           {repairLoading ? (
             <HelperText type="info" visible>
-              {repairStage === 'verifying'
-                ? t('arweave.upload.verifying')
-                : repairProgress && repairProgress.totalChunks > 0
-                  ? t('arweave.upload.uploadingProgress', {
-                    done: repairProgress.chunkIndex,
-                    total: repairProgress.totalChunks,
-                  })
-                  : t('arweave.upload.uploading')}
+              {repairProgress && repairProgress.totalChunks > 0
+                ? t('arweave.upload.uploadingProgress', {
+                  done: repairProgress.chunkIndex,
+                  total: repairProgress.totalChunks,
+                })
+                : t('arweave.upload.uploading')}
             </HelperText>
           ) : null}
           {repairError ? (

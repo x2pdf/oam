@@ -8,7 +8,7 @@ import { errorDetails, logUpload, logUploadWarn } from './uploadLogger';
 
 /**
  * Persistent upload queue: the signed transaction, its chunk progress and a
- * copy of the file bytes live here until the upload is verified. That is what
+ * copy of the file bytes live here until the upload is complete. That is what
  * lets an interrupted upload continue later — even after the app restarts —
  * without signing again or paying a second fee.
  */

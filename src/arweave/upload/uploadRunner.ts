@@ -13,8 +13,8 @@ import { errorDetails, logUpload, logUploadWarn } from './uploadLogger';
 
 /**
  * Sends the chunks of a persisted upload from its saved chunk index. Shared by
- * the foreground manager and the background task; deliberately does not verify,
- * because verification re-downloads the whole file.
+ * the foreground manager and the background task; success means every chunk
+ * was accepted by a gateway; nothing is downloaded back.
  */
 
 export type ChunkRunOutcome =

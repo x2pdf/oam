@@ -20,10 +20,6 @@ function loadManager({ records }) {
         activateKeepAwakeAsync: async () => {},
         deactivateKeepAwake: () => {},
       },
-      './transaction': {
-        isDefinitiveVerificationFailure: () => false,
-        verifyPreparedUpload: async () => ({ verified: false, reason: 'pending' }),
-      },
       './uploadQueue': {
         deleteUploadData: async () => {},
         hasUploadData: async () => true,
@@ -60,7 +56,7 @@ test('auto-resume leaves a fatal upload alone, spends no attempts and logs once'
       txId: 'tx-1',
       txJson: '{}',
       fatal: true,
-      lastError: 'verification:size_mismatch',
+      lastError: 'rejected by gateway',
       updatedAt: 1,
     }],
   });

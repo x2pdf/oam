@@ -3,8 +3,8 @@ import type { ChunkRunOutcome, RunQueuedUploadOptions } from './uploadRunner';
 
 /**
  * The OS grants a short, unpredictable slice to a background task, so it does
- * the cheapest useful work: finish the chunks of one resumable record. Full
- * verification stays in the foreground.
+ * the cheapest useful work: finish the chunks of one resumable record. Marking
+ * it complete stays in the foreground.
  */
 
 export type BackgroundTaskDeps = {
@@ -68,7 +68,7 @@ export async function runBackgroundUploadTask(
     if (!(await deps.hasData(record.id))) continue;
 
     if (!hasChunkWork(record)) {
-      // Every chunk was accepted earlier; only foreground verification is left.
+      // Every chunk was accepted earlier; the foreground marks the upload complete.
       return 'complete';
     }
 

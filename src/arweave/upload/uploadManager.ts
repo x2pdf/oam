@@ -1,11 +1,6 @@
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import {
-  isDefinitiveVerificationFailure,
-  verifyPreparedUpload,
-  type PreparedUpload,
-  type UploadVerificationFailureReason,
-} from './transaction';
+import type { PreparedUpload } from './transaction';
 import type { QueuedUploadRecord } from './uploadQueue';
 import {
   deleteUploadData,
@@ -48,13 +43,12 @@ import {
 const KEEP_AWAKE_TAG = 'arweave-upload';
 const AUTO_RESUME_LIMIT = 2;
 
-export type UploadPhase = 'idle' | 'uploading' | 'verifying' | 'pending' | 'completed';
+export type UploadPhase = 'idle' | 'uploading' | 'pending' | 'completed';
 export type UploadRunKind = 'new' | 'resume';
 
 export type UploadManagerError = {
-  kind: 'upload' | 'fatal' | 'verification' | 'resume';
+  kind: 'upload' | 'fatal' | 'resume';
   message: string;
-  verificationReason?: UploadVerificationFailureReason;
 };
 
 export type ActiveUploadRun = {
@@ -260,7 +254,7 @@ async function executeRun(params: {
   const totalChunks = record.totalChunks;
   activeRun = { id: record.id, controller };
   update({
-    phase: skipUpload ? 'verifying' : 'uploading',
+    phase: 'uploading',
     run: {
       uploadId: record.id,
       txId: record.txId,
@@ -288,8 +282,6 @@ async function executeRun(params: {
   });
 
   try {
-    let gateway = record.submittedGateway ?? '';
-
     if (!skipUpload) {
       const outcome = await runQueuedUploadChunks(record, {
         prepared,
@@ -333,39 +325,10 @@ async function executeRun(params: {
         );
         return 'pending';
       }
-      gateway = outcome.gateway || gateway;
     }
 
-    update({
-      phase: 'verifying',
-      progress: { txPosted: true, chunkIndex: totalChunks, totalChunks },
-    });
-
-    const verification = await verifyPreparedUpload(prepared, {
-      preferredGateway: gateway || preferredGateway,
-      sessionId,
-      signal: controller.signal,
-    });
-
-    if (verification.verified) {
-      await completeUpload(record.id, prepared.id);
-      return 'completed';
-    }
-
-    const definitive = isDefinitiveVerificationFailure(verification.reason);
-    const error: UploadManagerError = {
-      kind: 'verification',
-      message: `verification:${verification.reason}`,
-      verificationReason: verification.reason,
-    };
-    await enterPending(
-      record,
-      prepared,
-      error,
-      { txPosted: true, chunkIndex: totalChunks, totalChunks },
-      { lastError: error.message, ...(definitive ? { fatal: true } : {}) },
-    );
-    return 'pending';
+    await completeUpload(record.id, prepared.id);
+    return 'completed';
   } catch (error) {
     if (controller.signal.aborted) {
       update({ phase: 'idle', run: null, progress: null });
@@ -378,7 +341,7 @@ async function executeRun(params: {
     await enterPending(
       record,
       prepared,
-      { kind: 'verification', message: errorText(error) },
+      { kind: 'upload', message: errorText(error) },
       { txPosted: record.txPosted, chunkIndex: record.chunkIndex, totalChunks },
     );
     return 'pending';

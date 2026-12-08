@@ -10,8 +10,8 @@ import { flushLogs } from '../../utils/logger';
 
 /**
  * The OS only runs this while the app is backgrounded, and only for a short,
- * unpredictable slice. It finishes chunks of one persisted upload; full
- * verification waits for the next foreground session.
+ * unpredictable slice. It finishes chunks of one persisted upload; the
+ * record is marked complete in the next foreground session.
  */
 
 export const UPLOAD_BACKGROUND_TASK = 'arweave-upload-resume';
