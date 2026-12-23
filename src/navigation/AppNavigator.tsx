@@ -44,6 +44,7 @@ import SettingsChoiceScreen from '../screens/settings/SettingsChoiceScreen';
 import ApiKeySettingsScreen from '../screens/settings/ApiKeySettingsScreen';
 import DataSourceWeightsScreen from '../screens/settings/DataSourceWeightsScreen';
 import HomeTabWeightsScreen from '../screens/settings/HomeTabWeightsScreen';
+import McpSettingsScreen from '../screens/settings/McpSettingsScreen';
 import ExportDataScreen from '../screens/ExportDataScreen';
 import AppLogsScreen from '../screens/AppLogsScreen';
 import ArweaveProfileScreen from '../arweave/screens/ArweaveProfileScreen';
@@ -491,6 +492,11 @@ export default function AppNavigator() {
           name="ArweaveFileSelect"
           component={ArweaveFileSelectScreen}
           options={{ title: t('nav.arweaveFileSelect') }}
+        />
+        <Stack.Screen
+          name="McpSettings"
+          component={McpSettingsScreen}
+          options={{ title: t('nav.mcpSettings') }}
         />
       </Stack.Navigator>
     </NavigationContainer>

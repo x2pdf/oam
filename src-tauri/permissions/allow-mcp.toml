@@ -1,0 +1,14 @@
+[[permission]]
+identifier = "allow-mcp"
+description = "Allow desktop MCP server management, window focus for approval, and sandboxed file I/O"
+commands.allow = [
+  "mcp_get_status",
+  "mcp_start",
+  "mcp_stop",
+  "mcp_regenerate_token",
+  "mcp_respond",
+  "mcp_write_output_file",
+  "mcp_focus_main_window",
+  "mcp_read_local_file",
+  "mcp_set_upload_dirs"
+]

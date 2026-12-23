@@ -23,6 +23,7 @@ import { withRpcFallback } from '../rpc/rpcClient';
 import { fetchEthUsdPrice, formatUsd } from '../rpc/ethPrice';
 import { getHomeTabOrder, type HomeTabId } from '../constants';
 import { formatEther } from 'ethers';
+import { useMcp } from '../mcp/McpBridgeProvider';
 import appConfig from '../../app.json';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList>;
@@ -69,6 +70,7 @@ export default function ProfileScreen() {
   const navigation = useNavigation<NavProp>();
   const { state } = useAppContext();
   const { themeMode, fontScale } = useThemePreference();
+  const { supported: mcpSupported, status: mcpStatus } = useMcp();
   const { t, i18n } = useTranslation();
   const { listContentStyle } = useListColumnLayout();
 
@@ -663,6 +665,44 @@ export default function ProfileScreen() {
             </View>
           </Card.Content>
         </Card>
+
+        {/* 10.5 桌面端 MCP 服务 */}
+        {mcpSupported ? (
+          <>
+            <View style={styles.sectionSpacer} />
+            <Card
+              style={[styles.card, { backgroundColor: theme.colors.surface }]}
+              mode="elevated"
+              onPress={() => navigation.navigate('McpSettings')}
+            >
+              <Card.Content style={styles.cardContent}>
+                <View style={styles.row}>
+                  <Avatar.Icon
+                    size={48}
+                    icon="robot-outline"
+                    style={{ backgroundColor: theme.colors.primaryContainer }}
+                    color={theme.colors.primary}
+                  />
+                  <View style={styles.cardTextContainer}>
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      {t('mcp.profileTitle')}
+                    </Text>
+                    <Text variant="titleMedium">
+                      {mcpStatus?.running ? t('mcp.statusRunning') : t('mcp.statusStopped')}
+                    </Text>
+                  </View>
+                  <IconButton
+                    icon="chevron-right"
+                    onPress={() => navigation.navigate('McpSettings')}
+                  />
+                </View>
+              </Card.Content>
+            </Card>
+          </>
+        ) : null}
 
         {/* 11. 日志导出 */}
         <View style={styles.sectionSpacer} />

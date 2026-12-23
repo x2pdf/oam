@@ -14,6 +14,7 @@ import { Platform, AppState } from 'react-native';
 import { AppProvider, useAppContext } from './src/context/AppContext';
 import { ThemeProvider, useThemePreference } from './src/context/ThemeContext';
 import { WalletSessionProvider } from './src/wallet/WalletSessionContext';
+import { McpBridgeProvider } from './src/mcp/McpBridgeProvider';
 import AppNavigator from './src/navigation/AppNavigator';
 import SplashScreen from './src/components/SplashScreen';
 import { ImageLightboxHost } from './src/components/ImageLightbox';
@@ -97,9 +98,11 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <AppProvider>
-          <WalletSessionProvider>
-            <AppContent />
-          </WalletSessionProvider>
+          <McpBridgeProvider>
+            <WalletSessionProvider>
+              <AppContent />
+            </WalletSessionProvider>
+          </McpBridgeProvider>
         </AppProvider>
       </ThemeProvider>
     </SafeAreaProvider>

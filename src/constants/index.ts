@@ -24,6 +24,8 @@ export const STORAGE_KEYS = {
   DATA_SOURCE_WEIGHTS: '@oam_data_source_weights',
   HOME_TAB_WEIGHTS: '@oam_home_tab_weights',
   AR_PROFILE: '@oam_ar_profile',
+  MCP_CONFIG: '@oam_mcp_config',
+  MCP_AUDIT_LOG: '@oam_mcp_audit_log',
 } as const;
 
 /** 旧版 OnchainData 存储键，仅用于一次性迁移 */

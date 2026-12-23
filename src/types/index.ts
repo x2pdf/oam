@@ -223,6 +223,7 @@ export type RootStackParamList = {
   ArweaveUpload: undefined;
   ArweaveDataDetail: { item: ArweaveListItem };
   ArweaveFileSelect: undefined;
+  McpSettings: undefined;
 };
 
 export type MainTabParamList = {
