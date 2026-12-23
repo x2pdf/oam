@@ -318,6 +318,7 @@
     "addressPlaceholder": "0x…",
     "invalidAddress": "Please enter a valid Ethereum address",
     "emptyAddress": "Please enter an address",
+    "dateRangeTitle": "Date range",
     "startDateLabel": "Start date",
     "endDateLabel": "End date",
     "startDateHint": "Uses 00:00:00 local time. Cannot be earlier than 2010-01-01.",

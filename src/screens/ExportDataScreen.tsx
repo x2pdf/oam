@@ -3,9 +3,11 @@ import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import {
   ActivityIndicator,
   Button,
+  Card,
+  Divider,
   HelperText,
-  Checkbox,
   Snackbar,
+  Switch,
   Text,
   TextInput,
   useTheme,
@@ -373,164 +375,185 @@ export default function ExportDataScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <ListColumn>
-          <Text
-            variant="labelLarge"
-            style={[styles.fieldLabel, { color: theme.colors.onSurface }]}
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
           >
-            {t('export.addressLabel')}
-          </Text>
-          <TextInput
-            mode="outlined"
-            placeholder={t('export.addressPlaceholder')}
-            value={address}
-            onChangeText={(text) => {
-              setAddress(text);
-              if (addressError) setAddressError(null);
-            }}
-            maxLength={MAX_ADDRESS_LENGTH}
-            multiline
-            numberOfLines={2}
-            scrollEnabled={false}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            editable={!busy}
-            error={!!addressError}
-            style={styles.input}
-            contentStyle={[
-              styles.addressContent,
-              { fontSize: Math.round(13 * fontScale) },
-              Platform.OS === 'web'
-                ? ({ wordBreak: 'break-all', overflowWrap: 'anywhere' } as object)
-                : null,
-            ]}
-            outlineColor={theme.colors.outline}
-            activeOutlineColor={theme.colors.primary}
-          />
-          <HelperText type="error" visible={!!addressError}>
-            {addressError}
-          </HelperText>
-
-          <Text
-            variant="labelLarge"
-            style={[styles.fieldLabel, { color: theme.colors.onSurface, marginTop: 8 }]}
-          >
-            {t('export.startDateLabel')}
-          </Text>
-          <TextInput
-            mode="outlined"
-            placeholder="YYYY-MM-DD"
-            value={startDateText}
-            onChangeText={(text) => {
-              setStartDateText(text);
-              if (startDateError) setStartDateError(null);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            editable={!busy}
-            error={!!startDateError}
-            style={styles.input}
-            outlineColor={theme.colors.outline}
-            activeOutlineColor={theme.colors.primary}
-          />
-          <HelperText type="error" visible={!!startDateError}>
-            {startDateError}
-          </HelperText>
-          <HelperText type="info" visible={!startDateError}>
-            {t('export.startDateHint')}
-          </HelperText>
-
-          <Text
-            variant="labelLarge"
-            style={[styles.fieldLabel, { color: theme.colors.onSurface, marginTop: 8 }]}
-          >
-            {t('export.endDateLabel')}
-          </Text>
-          <TextInput
-            mode="outlined"
-            placeholder="YYYY-MM-DD"
-            value={endDateText}
-            onChangeText={(text) => {
-              setEndDateText(text);
-              if (endDateError) setEndDateError(null);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            spellCheck={false}
-            editable={!busy}
-            error={!!endDateError}
-            style={styles.input}
-            outlineColor={theme.colors.outline}
-            activeOutlineColor={theme.colors.primary}
-          />
-          <HelperText type="error" visible={!!endDateError}>
-            {endDateError}
-          </HelperText>
-          <HelperText type="info" visible={!endDateError}>
-            {t('export.endDateHint')}
-          </HelperText>
-
-          <View style={styles.checkboxRow}>
-            <Checkbox.Android
-              status={decrypt ? 'checked' : 'unchecked'}
-              disabled={busy}
-              onPress={() => {
-                if (!busy) setDecrypt((v) => !v);
-              }}
-              uncheckedColor={theme.colors.outline}
-            />
-            <Text
-              variant="bodyMedium"
-              style={[styles.checkboxLabel, { color: theme.colors.onSurface }]}
-              onPress={() => {
-                if (!busy) setDecrypt((v) => !v);
-              }}
-            >
-              {t('export.decryptLabel')}
-            </Text>
-          </View>
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-            {t('export.decryptHint')}
-          </Text>
-
-          {statusText ? (
-            <View style={styles.progressRow}>
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-              <Text variant="bodyMedium" style={{ flex: 1, color: theme.colors.onSurface }}>
-                {statusText}
+            <Card.Content>
+              <Text variant="titleMedium" style={styles.sectionTitle}>
+                {t('export.addressLabel')}
               </Text>
-            </View>
-          ) : null}
+              <TextInput
+                mode="outlined"
+                placeholder={t('export.addressPlaceholder')}
+                value={address}
+                onChangeText={(text) => {
+                  setAddress(text);
+                  if (addressError) setAddressError(null);
+                }}
+                maxLength={MAX_ADDRESS_LENGTH}
+                multiline
+                numberOfLines={2}
+                scrollEnabled={false}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                spellCheck={false}
+                editable={!busy}
+                error={!!addressError}
+                style={styles.input}
+                contentStyle={[
+                  styles.addressContent,
+                  { fontSize: Math.round(13 * fontScale) },
+                  Platform.OS === 'web'
+                    ? ({ wordBreak: 'break-all', overflowWrap: 'anywhere' } as object)
+                    : null,
+                ]}
+                outlineColor={theme.colors.outline}
+                activeOutlineColor={theme.colors.primary}
+              />
+              {addressError ? (
+                <HelperText type="error" visible style={styles.helper}>
+                  {addressError}
+                </HelperText>
+              ) : null}
+            </Card.Content>
+          </Card>
 
-          {Platform.OS === 'web' && !isTauriDesktop() ? (
-            <Text
-              variant="bodySmall"
-              style={{ color: theme.colors.onSurfaceVariant, marginTop: 24 }}
-            >
-              {t('export.webPrintHint')}
-            </Text>
-          ) : null}
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
+            <Card.Content>
+              <Text variant="titleMedium" style={styles.sectionTitle}>
+                {t('export.dateRangeTitle')}
+              </Text>
 
-          <View style={styles.buttonGroup}>
-            <Button
-              mode="contained"
-              onPress={() => void handleStart()}
-              disabled={busy}
-              loading={busy}
-              style={styles.button}
-            >
-              {t('export.start')}
-            </Button>
-            {busy ? (
-              <Button mode="outlined" onPress={handleCancel} style={styles.button}>
-                {t('export.cancelExport')}
-              </Button>
-            ) : null}
-          </View>
+              <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('export.startDateLabel')}
+              </Text>
+              <TextInput
+                mode="outlined"
+                placeholder="YYYY-MM-DD"
+                value={startDateText}
+                onChangeText={(text) => {
+                  setStartDateText(text);
+                  if (startDateError) setStartDateError(null);
+                }}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                spellCheck={false}
+                editable={!busy}
+                error={!!startDateError}
+                style={[styles.input, styles.fieldInput]}
+                outlineColor={theme.colors.outline}
+                activeOutlineColor={theme.colors.primary}
+              />
+              <HelperText type="error" visible={!!startDateError} style={styles.helper}>
+                {startDateError}
+              </HelperText>
+              <HelperText type="info" visible={!startDateError} style={styles.helper}>
+                {t('export.startDateHint')}
+              </HelperText>
+
+              <Divider style={styles.divider} />
+
+              <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('export.endDateLabel')}
+              </Text>
+              <TextInput
+                mode="outlined"
+                placeholder="YYYY-MM-DD"
+                value={endDateText}
+                onChangeText={(text) => {
+                  setEndDateText(text);
+                  if (endDateError) setEndDateError(null);
+                }}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                spellCheck={false}
+                editable={!busy}
+                error={!!endDateError}
+                style={[styles.input, styles.fieldInput]}
+                outlineColor={theme.colors.outline}
+                activeOutlineColor={theme.colors.primary}
+              />
+              <HelperText type="error" visible={!!endDateError} style={styles.helper}>
+                {endDateError}
+              </HelperText>
+              <HelperText type="info" visible={!endDateError} style={styles.helper}>
+                {t('export.endDateHint')}
+              </HelperText>
+            </Card.Content>
+          </Card>
+
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
+            <Card.Content>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <Text variant="titleMedium">{t('export.decryptLabel')}</Text>
+                  <Text
+                    variant="bodySmall"
+                    style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}
+                  >
+                    {t('export.decryptHint')}
+                  </Text>
+                </View>
+                <Switch
+                  value={decrypt}
+                  disabled={busy}
+                  onValueChange={setDecrypt}
+                />
+              </View>
+            </Card.Content>
+          </Card>
+
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
+            <Card.Content>
+              {statusText ? (
+                <View style={styles.progressRow}>
+                  <ActivityIndicator size="small" color={theme.colors.primary} />
+                  <Text variant="bodyMedium" style={{ flex: 1, color: theme.colors.onSurface }}>
+                    {statusText}
+                  </Text>
+                </View>
+              ) : null}
+
+              {Platform.OS === 'web' && !isTauriDesktop() ? (
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant, marginBottom: 12 }}
+                >
+                  {t('export.webPrintHint')}
+                </Text>
+              ) : null}
+
+              <View style={styles.actionRow}>
+                <Button
+                  mode="contained"
+                  onPress={() => void handleStart()}
+                  disabled={busy}
+                  loading={busy}
+                  style={styles.button}
+                >
+                  {t('export.start')}
+                </Button>
+                {busy ? (
+                  <Button mode="outlined" onPress={handleCancel} style={styles.button}>
+                    {t('export.cancelExport')}
+                  </Button>
+                ) : null}
+              </View>
+            </Card.Content>
+          </Card>
         </ListColumn>
       </ScrollView>
 
@@ -612,14 +635,21 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 40,
   },
-  fieldLabel: {
-    marginBottom: 6,
-    fontWeight: '600',
+  card: {
+    marginBottom: 14,
+    borderRadius: 12,
+    elevation: 2,
+  },
+  sectionTitle: {
+    marginBottom: 12,
   },
   input: {
     marginBottom: 0,
     width: '100%',
     maxWidth: '100%',
+  },
+  fieldInput: {
+    marginTop: 6,
   },
   addressContent: {
     minHeight: 56,
@@ -627,24 +657,31 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
-  checkboxRow: {
+  helper: {
+    paddingHorizontal: 0,
+  },
+  divider: {
+    marginVertical: 12,
+  },
+  switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 16,
-    paddingRight: 8,
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  checkboxLabel: {
+  switchText: {
     flex: 1,
   },
   progressRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginTop: 20,
+    marginBottom: 12,
   },
-  buttonGroup: {
-    marginTop: 12,
-    gap: 12,
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   button: {
     borderRadius: 8,

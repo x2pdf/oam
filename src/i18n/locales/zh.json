@@ -318,6 +318,7 @@
     "addressPlaceholder": "0x…",
     "invalidAddress": "请输入有效的以太坊地址",
     "emptyAddress": "请先填写地址",
+    "dateRangeTitle": "日期范围",
     "startDateLabel": "开始日期",
     "endDateLabel": "结束日期",
     "startDateHint": "当天按本地时间 00:00:00 起算，不得早于 2010-01-01。",
