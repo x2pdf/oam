@@ -1157,13 +1157,13 @@ fn registered_tools() -> Value {
         },
         {
             "name": "send_oam_data",
-            "description": "Request to send an on-chain OAM message (broadcast, personal encrypted note, P2P encrypted, or unencrypted). NEVER accepts a password: OAM opens an in-app approval modal showing full details and fee estimate where the user enters their payment password directly. Poll get_approval_status(taskId) if pending_approval is returned.",
+            "description": "Request to send an on-chain OAM message (broadcast, personal encrypted note, P2P encrypted, or unencrypted). Public broadcast uses the black-hole zero address 0x0000000000000000000000000000000000000000 (or omit recipientAddress). NEVER accepts a password: OAM opens an in-app approval modal showing full details and fee estimate where the user enters their payment password directly. Poll get_approval_status(taskId) if pending_approval is returned.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "recipientAddress": {
                         "type": "string",
-                        "description": "Recipient Ethereum address (0x...). Omit or use the black-hole address for public broadcast; use own profile address for personal encrypted note."
+                        "description": "Recipient Ethereum address (0x...). For public broadcast, omit this field or set it to the black-hole zero address 0x0000000000000000000000000000000000000000. Use own profile address for a personal encrypted note. For P2P or unencrypted private messages, set the intended recipient address."
                     },
                     "text": {
                         "type": "string",

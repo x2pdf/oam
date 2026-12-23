@@ -104,7 +104,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:18765/health
 
 | 工具名 | 说明 | 主要参数 |
 | :--- | :--- | :--- |
-| `send_oam_data` | 请求发送链上 OAM 消息（公开广播 / 个人加密笔记 / P2P 加密 / 明文私信） | `recipientAddress?`, `text?`, `attachments?`, `encrypt?`, `recipientPublicKey?`, `valueEth?`, `feeLevel?: "slow"\|"normal"\|"fast"`, `waitTimeoutSec? (0-90)` |
+| `send_oam_data` | 请求发送链上 OAM 消息（公开广播 / 个人加密笔记 / P2P 加密 / 明文私信）。公开广播省略 `recipientAddress`，或填黑洞零地址 `0x0000000000000000000000000000000000000000` | `recipientAddress?`, `text?`, `attachments?`, `encrypt?`, `recipientPublicKey?`, `valueEth?`, `feeLevel?: "slow"\|"normal"\|"fast"`, `waitTimeoutSec? (0-90)` |
 | `upload_arweave_file` | 请求将本地文件上传至 Arweave（默认自动清除 EXIF/GPS 位置元数据并使用随机脱敏文件名） | `filePath`（必填，绝对路径）, `note?`, `useOriginalName?`, `keepLocation?`, `waitTimeoutSec? (0-90)` |
 | `get_approval_status` | 查询指定审批任务的当前状态与脱敏执行结果 | `taskId`（必填） |
 
