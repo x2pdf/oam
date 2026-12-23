@@ -5,6 +5,7 @@ import {
   Card,
   Divider,
   HelperText,
+  IconButton,
   Snackbar,
   Switch,
   Text,
@@ -128,7 +129,10 @@ export default function McpSettingsScreen() {
         contentContainerStyle={[styles.content, listContentStyle]}
       >
         <ListColumn>
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <Text variant="titleMedium">{t('mcp.desktopOnlyTitle')}</Text>
               <Text
@@ -151,10 +155,14 @@ export default function McpSettingsScreen() {
       <ScrollView
         style={scrollFill}
         contentContainerStyle={[styles.content, listContentStyle]}
+        keyboardShouldPersistTaps="handled"
       >
         <ListColumn>
           {/* 1. 服务开关与状态 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <View style={styles.switchRow}>
                 <View style={styles.switchText}>
@@ -189,7 +197,10 @@ export default function McpSettingsScreen() {
           </Card>
 
           {/* 2. 连接信息 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <Text variant="titleMedium" style={styles.sectionTitle}>
                 {t('mcp.connectionTitle')}
@@ -202,13 +213,10 @@ export default function McpSettingsScreen() {
                 <Text variant="bodyMedium" selectable style={styles.monoFlex}>
                   {endpoint}
                 </Text>
-                <Button
-                  mode="text"
-                  compact
+                <IconButton
+                  icon="content-copy"
                   onPress={() => void handleCopy(endpoint, t('common.copied'))}
-                >
-                  {t('common.copy')}
-                </Button>
+                />
               </View>
 
               <Divider style={styles.divider} />
@@ -224,11 +232,13 @@ export default function McpSettingsScreen() {
                   onChangeText={setPortInput}
                   keyboardType="number-pad"
                   style={styles.portInput}
+                  outlineColor={theme.colors.outline}
+                  activeOutlineColor={theme.colors.primary}
                   disabled={busy}
                 />
                 <Button
-                  mode="outlined"
-                  compact
+                  mode="contained"
+                  style={styles.button}
                   disabled={busy || portInput.trim() === String(config.port)}
                   onPress={() => void handleApplyPort()}
                 >
@@ -246,32 +256,31 @@ export default function McpSettingsScreen() {
               <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>
                 {t('mcp.tokenLabel')}
               </Text>
-              <Text variant="bodySmall" selectable style={styles.tokenValue}>
-                {tokenVisible
-                  ? effectiveToken || '-'
-                  : effectiveToken
-                  ? `${effectiveToken.slice(0, 8)}••••••••••••••••${effectiveToken.slice(-8)}`
-                  : '-'}
-              </Text>
+              <View style={styles.inlineRow}>
+                <Text variant="bodySmall" selectable style={[styles.tokenValue, styles.monoFlex]}>
+                  {tokenVisible
+                    ? effectiveToken || '-'
+                    : effectiveToken
+                    ? `${effectiveToken.slice(0, 8)}••••••••••••••••${effectiveToken.slice(-8)}`
+                    : '-'}
+                </Text>
+                <IconButton
+                  icon="content-copy"
+                  disabled={!effectiveToken}
+                  onPress={() => void handleCopy(effectiveToken, t('common.copied'))}
+                />
+              </View>
               <View style={styles.actionRow}>
                 <Button
                   mode="outlined"
-                  compact
+                  style={styles.button}
                   onPress={() => setTokenVisible((v) => !v)}
                 >
                   {tokenVisible ? t('mcp.hideToken') : t('mcp.showToken')}
                 </Button>
                 <Button
                   mode="outlined"
-                  compact
-                  disabled={!effectiveToken}
-                  onPress={() => void handleCopy(effectiveToken, t('common.copied'))}
-                >
-                  {t('common.copy')}
-                </Button>
-                <Button
-                  mode="outlined"
-                  compact
+                  style={styles.button}
                   disabled={busy}
                   onPress={() =>
                     void regenerateToken().then(() => setSnackbar(t('mcp.tokenRegenerated')))
@@ -297,7 +306,10 @@ export default function McpSettingsScreen() {
           </Card>
 
           {/* 3. 权限分级 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <Text variant="titleMedium" style={styles.sectionTitle}>
                 {t('mcp.permissionsTitle')}
@@ -368,7 +380,10 @@ export default function McpSettingsScreen() {
           </Card>
 
           {/* 4. 允许上传的本地目录白名单 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <Text variant="titleMedium" style={styles.sectionTitle}>
                 {t('mcp.uploadDirsTitle')}
@@ -384,20 +399,22 @@ export default function McpSettingsScreen() {
                 onChangeText={setUploadDirsInput}
                 placeholder={t('mcp.uploadDirsPlaceholder')}
                 style={styles.uploadDirsInput}
+                outlineColor={theme.colors.outline}
+                activeOutlineColor={theme.colors.primary}
                 disabled={busy}
               />
               <View style={styles.actionRow}>
                 <Button
-                  mode="outlined"
-                  compact
+                  mode="contained"
+                  style={styles.button}
                   disabled={busy}
                   onPress={() => void handleSaveUploadDirs()}
                 >
                   {t('common.save')}
                 </Button>
                 <Button
-                  mode="text"
-                  compact
+                  mode="outlined"
+                  style={styles.button}
                   disabled={busy || uploadDirsInput.trim().length === 0}
                   onPress={() => {
                     setUploadDirsInput('');
@@ -413,13 +430,17 @@ export default function McpSettingsScreen() {
           </Card>
 
           {/* 5. 客户端配置示例 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <View style={styles.inlineRow}>
                 <Text variant="titleMedium">{t('mcp.clientConfigTitle')}</Text>
                 <Button
-                  mode="contained-tonal"
-                  compact
+                  mode="outlined"
+                  style={styles.button}
+                  icon="content-copy"
                   onPress={() => void handleCopy(clientSnippet, t('mcp.snippetCopied'))}
                 >
                   {t('mcp.copyConfig')}
@@ -442,15 +463,19 @@ export default function McpSettingsScreen() {
           </Card>
 
           {/* 6. 操作审计日志 */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card
+            style={[styles.card, { backgroundColor: theme.colors.surface }]}
+            mode="elevated"
+          >
             <Card.Content>
               <View style={styles.inlineRow}>
                 <Text variant="titleMedium">
                   {t('mcp.auditTitle')} ({auditEntries.length})
                 </Text>
                 <Button
-                  mode="text"
-                  compact
+                  mode="outlined"
+                  style={styles.button}
+                  textColor={theme.colors.error}
                   disabled={auditEntries.length === 0}
                   onPress={() =>
                     void clearMcpAuditLog().then(() => setSnackbar(t('mcp.auditCleared')))
@@ -541,11 +566,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 16,
+    flexGrow: 1,
+    paddingTop: 16,
     paddingBottom: 32,
   },
   card: {
     marginBottom: 14,
+    borderRadius: 12,
+    elevation: 2,
+  },
+  button: {
+    borderRadius: 8,
   },
   sectionTitle: {
     marginBottom: 12,

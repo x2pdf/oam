@@ -187,7 +187,6 @@ export const McpApprovalModal: React.FC = () => {
 
         <TextInput
           mode="outlined"
-          dense
           label={t('mcp.approval.passwordLabel')}
           value={password}
           onChangeText={(val) => {
@@ -198,6 +197,8 @@ export const McpApprovalModal: React.FC = () => {
           keyboardType={PAYMENT_PASSWORD_KEYBOARD_TYPE}
           maxLength={PAYMENT_PASSWORD_MAX_LENGTH}
           editable={!executing && !passwordLocked}
+          outlineColor={theme.colors.outline}
+          activeOutlineColor={theme.colors.primary}
           onSubmitEditing={() => void handleApprove()}
           right={
             <TextInput.Icon
@@ -283,5 +284,6 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     minWidth: 112,
+    borderRadius: 8,
   },
 });
