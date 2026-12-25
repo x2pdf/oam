@@ -62,6 +62,7 @@ async function processItems(
 /**
  * 按首页消息 Tab 的 'all' 模式串行翻页拉取（从新到旧），不写入 DataRepository / 首页缓存。
  * 新于结束时间的跳过；落在区间内的收录；有效 timestamp 早于开始时间则停止翻页。
+ * 最终按时间正序返回（最早在前、最新在后），供 PDF 渲染使用。
  */
 export async function fetchExportMessages(opts: FetchExportOptions): Promise<InputDataItem[]> {
   const { address, startTs, endTs, decrypt, userAddress, isAborted, onProgress } = opts;
@@ -115,5 +116,5 @@ export async function fetchExportMessages(opts: FetchExportOptions): Promise<Inp
       : null;
   }
 
-  return collected;
+  return collected.reverse();
 }
