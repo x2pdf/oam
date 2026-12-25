@@ -387,7 +387,9 @@ export default function AppNavigator() {
                 ? t('nav.language')
                 : route.params.type === 'appearance'
                   ? t('nav.appearance')
-                  : t('nav.fontSize'),
+                  : route.params.type === 'fontSize'
+                    ? t('nav.fontSize')
+                    : t('nav.simpleMode'),
           })}
         />
         <Stack.Screen

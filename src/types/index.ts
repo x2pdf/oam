@@ -203,7 +203,7 @@ export type RootStackParamList = {
   };
   ContentFilterDetail: { filter: ContentFilterRule };
   AppInfo: undefined;
-  SettingsChoice: { type: 'language' | 'appearance' | 'fontSize' };
+  SettingsChoice: { type: 'language' | 'appearance' | 'fontSize' | 'simpleMode' };
   ApiKeySettings: undefined;
   DataSourceWeights: undefined;
   HomeTabWeights: undefined;

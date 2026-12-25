@@ -85,6 +85,16 @@ function isSendDraft(value: unknown): value is SendDraft {
 /*  State                                                              */
 /* ------------------------------------------------------------------ */
 
+export interface SimpleModeSettings {
+  hideTips: boolean;
+  useDefaultSettings: boolean;
+}
+
+const DEFAULT_SIMPLE_MODE: SimpleModeSettings = {
+  hideTips: false,
+  useDefaultSettings: false,
+};
+
 interface AppState {
   subscriptions: Subscription[];
   contentFilters: ContentFilterRule[];
@@ -95,6 +105,7 @@ interface AppState {
   drafts: SendDraft[];
   dataSourceWeights: Record<string, number>;
   homeTabWeights: Record<HomeTabId, number>;
+  simpleMode: SimpleModeSettings;
   isLoading: boolean;
 }
 
@@ -108,6 +119,7 @@ const initialState: AppState = {
   drafts: [],
   dataSourceWeights: {},
   homeTabWeights: normalizeHomeTabWeights(),
+  simpleMode: DEFAULT_SIMPLE_MODE,
   isLoading: true,
 };
 
@@ -137,6 +149,7 @@ type Action =
   | { type: 'REMOVE_DRAFT'; payload: string }
   | { type: 'SET_DATA_SOURCE_WEIGHTS'; payload: Record<string, number> }
   | { type: 'SET_HOME_TAB_WEIGHTS'; payload: Record<HomeTabId, number> }
+  | { type: 'SET_SIMPLE_MODE'; payload: SimpleModeSettings }
   | { type: 'SET_LOADING'; payload: boolean };
 
 function appReducer(state: AppState, action: Action): AppState {
@@ -234,6 +247,8 @@ function appReducer(state: AppState, action: Action): AppState {
       return { ...state, dataSourceWeights: action.payload };
     case 'SET_HOME_TAB_WEIGHTS':
       return { ...state, homeTabWeights: action.payload };
+    case 'SET_SIMPLE_MODE':
+      return { ...state, simpleMode: action.payload };
     case 'SET_LOADING':
       return { ...state, isLoading: action.payload };
     default:
@@ -269,6 +284,7 @@ interface AppContextType {
   deleteDraft: (id: string) => Promise<void>;
   setDataSourceWeights: (weights: Record<string, number>) => Promise<void>;
   setHomeTabWeights: (weights: Record<HomeTabId, number>) => Promise<void>;
+  setSimpleMode: (settings: SimpleModeSettings) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -303,6 +319,7 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
           STORAGE_KEYS.DRAFTS,
           STORAGE_KEYS.DATA_SOURCE_WEIGHTS,
           STORAGE_KEYS.HOME_TAB_WEIGHTS,
+          STORAGE_KEYS.SIMPLE_MODE,
         ]);
         const subsValue = results[0]?.[1];
         const contentFiltersValue = results[1]?.[1];
@@ -313,6 +330,7 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
         const draftsValue = results[6]?.[1];
         const weightsValue = results[7]?.[1];
         const homeTabWeightsValue = results[8]?.[1];
+        const simpleModeValue = results[9]?.[1];
         if (subsValue) {
           const subs: Subscription[] = JSON.parse(subsValue);
           dispatch({
@@ -381,6 +399,18 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
             type: 'SET_HOME_TAB_WEIGHTS',
             payload: normalizeHomeTabWeights(parsed),
           });
+        }
+        if (simpleModeValue) {
+          const parsed = JSON.parse(simpleModeValue);
+          if (parsed && typeof parsed === 'object') {
+            dispatch({
+              type: 'SET_SIMPLE_MODE',
+              payload: {
+                hideTips: parsed.hideTips === true,
+                useDefaultSettings: parsed.useDefaultSettings === true,
+              },
+            });
+          }
         }
       } catch (error) {
         console.warn('Failed to load persisted data:', error);
@@ -544,6 +574,11 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
     });
   }, []);
 
+  /* ---------- 简洁模式 ---------- */
+  const setSimpleMode = useCallback(async (settings: SimpleModeSettings) => {
+    dispatch({ type: 'SET_SIMPLE_MODE', payload: settings });
+  }, []);
+
   /* ---------- 同步 Profile 到 AsyncStorage ---------- */
   useEffect(() => {
     if (state.isLoading) return;
@@ -620,6 +655,16 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
     }
   }, [state.homeTabWeights, state.isLoading]);
 
+  /* ---------- 同步简洁模式到 AsyncStorage ---------- */
+  useEffect(() => {
+    if (!state.isLoading) {
+      AsyncStorage.setItem(
+        STORAGE_KEYS.SIMPLE_MODE,
+        JSON.stringify(state.simpleMode),
+      ).catch(console.warn);
+    }
+  }, [state.simpleMode, state.isLoading]);
+
   const value = useMemo<AppContextType>(
     () => ({
       state,
@@ -645,6 +690,7 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
       deleteDraft,
       setDataSourceWeights,
       setHomeTabWeights,
+      setSimpleMode,
     }),
     [
       state,
@@ -670,6 +716,7 @@ export const AppProvider: React.FC<Props> = ({ children }) => {
       deleteDraft,
       setDataSourceWeights,
       setHomeTabWeights,
+      setSimpleMode,
     ],
   );
 

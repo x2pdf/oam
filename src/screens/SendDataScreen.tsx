@@ -102,6 +102,7 @@ export default function SendDataScreen() {
   const { t } = useTranslation();
   const { state, upsertDraft, deleteDraft } = useAppContext();
   const { profile, subscriptions } = state;
+  const hideTips = state.simpleMode.hideTips;
   const routeDraftId = route.params?.draftId;
   const initialDraft = useMemo(
     () => (routeDraftId ? state.drafts.find((d) => d.id === routeDraftId) : undefined),
@@ -1241,9 +1242,11 @@ export default function SendDataScreen() {
         >
           {t('send.addImage')}
         </Button>
-        <HelperText type="info" visible>
-          {t('send.addImageHint')}
-        </HelperText>
+        {!hideTips && (
+          <HelperText type="info" visible>
+            {t('send.addImageHint')}
+          </HelperText>
+        )}
 
         {attachments.map((att, index) => (
           <SendDraftAttachmentRow
@@ -1262,9 +1265,11 @@ export default function SendDataScreen() {
         >
           {t('send.addAttachment')}
         </Button>
-        <HelperText type="info" visible>
-          {t('send.addAttachmentHint')}
-        </HelperText>
+        {!hideTips && (
+          <HelperText type="info" visible>
+            {t('send.addAttachmentHint')}
+          </HelperText>
+        )}
 
         <Text
           variant="labelLarge"
@@ -1336,13 +1341,13 @@ export default function SendDataScreen() {
           </Button>
         </View>
 
-        {isSelf && (
+        {isSelf && !hideTips && (
           <HelperText type="info" visible style={{ marginTop: 4, paddingHorizontal: 0 }}>
             {t('send.selfNoteHint')}
           </HelperText>
         )}
 
-        {isBlackHoleRecipient && (
+        {isBlackHoleRecipient && !hideTips && (
           <HelperText type="info" visible style={{ marginTop: 4, paddingHorizontal: 0 }}>
             {t('send.blackHoleNoteHint')}
           </HelperText>
@@ -1371,9 +1376,11 @@ export default function SendDataScreen() {
 
         <View style={styles.buttonGroup}>
           <View>
-            <HelperText type="info" visible style={styles.payloadHintText}>
-              {t('send.payloadSizeHint')}
-            </HelperText>
+            {!hideTips && (
+              <HelperText type="info" visible style={styles.payloadHintText}>
+                {t('send.payloadSizeHint')}
+              </HelperText>
+            )}
             <View style={styles.secondaryActionsRow}>
               <Button
                 mode="outlined"
@@ -1702,23 +1709,27 @@ export default function SendDataScreen() {
           </View>
         )}
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
-            {t('send.feeDisclaimer')}
-          </Text>
-        </View>
+        {!hideTips && (
+          <>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
+                {t('send.feeDisclaimer')}
+              </Text>
+            </View>
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
-            {t('send.submitNotMinedDisclaimer')}
-          </Text>
-        </View>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
+                {t('send.submitNotMinedDisclaimer')}
+              </Text>
+            </View>
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.safetyTip, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale), lineHeight: Math.round(17 * fontScale) }]}>
-            {t('send.safetyTipMsg')}
-          </Text>
-        </View>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.safetyTip, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale), lineHeight: Math.round(17 * fontScale) }]}>
+                {t('send.safetyTipMsg')}
+              </Text>
+            </View>
+          </>
+        )}
           </>
         )}
       </AppModal>
@@ -1860,9 +1871,11 @@ export default function SendDataScreen() {
             ? t('send.noPubkeyMsg')
             : t('send.noPubkeyRecoverFailed')}
         </Text>
-        <Text style={[styles.dialogHint, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
-          {t('send.noPubkeyManualHint')}
-        </Text>
+        {!hideTips && (
+          <Text style={[styles.dialogHint, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(13 * fontScale), lineHeight: Math.round(18 * fontScale) }]}>
+            {t('send.noPubkeyManualHint')}
+          </Text>
+        )}
         <TextInput
           mode="outlined"
           multiline
@@ -1916,9 +1929,11 @@ export default function SendDataScreen() {
           outlineColor={theme.colors.outline}
           activeOutlineColor={theme.colors.primary}
         />
-        <HelperText type="info" visible style={styles.hexHint}>
-          {t('send.hexSendHint')}
-        </HelperText>
+        {!hideTips && (
+          <HelperText type="info" visible style={styles.hexHint}>
+            {t('send.hexSendHint')}
+          </HelperText>
+        )}
       </AppModal>
 
       <AppModal
@@ -1975,7 +1990,7 @@ export default function SendDataScreen() {
           </HelperText>
         )}
 
-        {ethValueToSend > 0n && (
+        {!hideTips && ethValueToSend > 0n && (
           <HelperText type="info" visible style={{ color: theme.colors.error, paddingHorizontal: 0 }}>
             {t('send.ethSendDisclaimer')}
           </HelperText>

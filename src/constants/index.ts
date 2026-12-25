@@ -21,6 +21,7 @@ export const STORAGE_KEYS = {
   DRAFTS: '@oam_drafts',
   LANGUAGE: '@oam_language',
   FONT_SCALE: '@oam_font_scale',
+  SIMPLE_MODE: '@oam_simple_mode',
   DATA_SOURCE_WEIGHTS: '@oam_data_source_weights',
   HOME_TAB_WEIGHTS: '@oam_home_tab_weights',
   AR_PROFILE: '@oam_ar_profile',

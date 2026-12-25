@@ -96,6 +96,15 @@ export default function ProfileScreen() {
     return t(preset.labelKey);
   }, [fontScale, t]);
 
+  const simpleModeSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (state.simpleMode.hideTips) parts.push(t('profile.simpleModeHideTips'));
+    if (state.simpleMode.useDefaultSettings) parts.push(t('profile.simpleModeUseDefaultSettings'));
+    return parts.length > 0 ? parts.join(' · ') : t('profile.simpleModeOff');
+  }, [state.simpleMode.hideTips, state.simpleMode.useDefaultSettings, t]);
+
+  const hideDefaultSettingsEntries = state.simpleMode.useDefaultSettings;
+
   const handleAdd = useCallback(() => {
     navigation.navigate('AddInfoSelect');
   }, [navigation]);
@@ -419,6 +428,8 @@ export default function ProfileScreen() {
         </Card>
 
         {/* 4. 外观 / 主题 */}
+        {!hideDefaultSettingsEntries && (
+          <>
         <View style={styles.sectionSpacer} />
         <Card
           style={[styles.card, { backgroundColor: theme.colors.surface }]}
@@ -603,34 +614,69 @@ export default function ProfileScreen() {
             </View>
           </Card.Content>
         </Card>
+          </>
+        )}
 
         {/* 9. 语言选择 */}
+        {!hideDefaultSettingsEntries && (
+          <>
+            <View style={styles.sectionSpacer} />
+            <Card
+              style={[styles.card, { backgroundColor: theme.colors.surface }]}
+              mode="elevated"
+              onPress={() => navigation.navigate('SettingsChoice', { type: 'language' })}
+            >
+              <Card.Content style={styles.cardContent}>
+                <View style={styles.row}>
+                  <Avatar.Icon
+                    size={48}
+                    icon="translate"
+                    style={{ backgroundColor: theme.colors.secondaryContainer }}
+                    color={theme.colors.secondary}
+                  />
+                  <View style={styles.cardTextContainer}>
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      {t('profile.language')}
+                    </Text>
+                    <Text variant="titleMedium">
+                      {currentLanguage === 'zh' ? '简体中文' : 'English'}
+                    </Text>
+                  </View>
+                  <IconButton icon="chevron-right" onPress={() => navigation.navigate('SettingsChoice', { type: 'language' })} />
+                </View>
+              </Card.Content>
+            </Card>
+          </>
+        )}
+
+        {/* 9.5 简洁模式 */}
         <View style={styles.sectionSpacer} />
         <Card
           style={[styles.card, { backgroundColor: theme.colors.surface }]}
           mode="elevated"
-          onPress={() => navigation.navigate('SettingsChoice', { type: 'language' })}
+          onPress={() => navigation.navigate('SettingsChoice', { type: 'simpleMode' })}
         >
           <Card.Content style={styles.cardContent}>
             <View style={styles.row}>
               <Avatar.Icon
                 size={48}
-                icon="translate"
-                style={{ backgroundColor: theme.colors.secondaryContainer }}
-                color={theme.colors.secondary}
+                icon="format-list-checks"
+                style={{ backgroundColor: theme.colors.primaryContainer }}
+                color={theme.colors.primary}
               />
               <View style={styles.cardTextContainer}>
                 <Text
                   variant="labelMedium"
                   style={{ color: theme.colors.onSurfaceVariant }}
                 >
-                  {t('profile.language')}
+                  {t('profile.simpleMode')}
                 </Text>
-                <Text variant="titleMedium">
-                  {currentLanguage === 'zh' ? '简体中文' : 'English'}
-                </Text>
+                <Text variant="titleMedium">{simpleModeSummary}</Text>
               </View>
-              <IconButton icon="chevron-right" onPress={() => navigation.navigate('SettingsChoice', { type: 'language' })} />
+              <IconButton icon="chevron-right" onPress={() => navigation.navigate('SettingsChoice', { type: 'simpleMode' })} />
             </View>
           </Card.Content>
         </Card>
@@ -705,33 +751,37 @@ export default function ProfileScreen() {
         ) : null}
 
         {/* 11. 日志导出 */}
-        <View style={styles.sectionSpacer} />
-        <Card
-          style={[styles.card, { backgroundColor: theme.colors.surface }]}
-          mode="elevated"
-          onPress={() => navigation.navigate('AppLogs')}
-        >
-          <Card.Content style={styles.cardContent}>
-            <View style={styles.row}>
-              <Avatar.Icon
-                size={48}
-                icon="file-document-outline"
-                style={{ backgroundColor: theme.colors.tertiaryContainer }}
-                color={theme.colors.tertiary}
-              />
-              <View style={styles.cardTextContainer}>
-                <Text
-                  variant="labelMedium"
-                  style={{ color: theme.colors.onSurfaceVariant }}
-                >
-                  {t('log.profileTitle')}
-                </Text>
-                <Text variant="titleMedium">{t('log.profileHint')}</Text>
-              </View>
-              <IconButton icon="chevron-right" onPress={() => navigation.navigate('AppLogs')} />
-            </View>
-          </Card.Content>
-        </Card>
+        {!hideDefaultSettingsEntries && (
+          <>
+            <View style={styles.sectionSpacer} />
+            <Card
+              style={[styles.card, { backgroundColor: theme.colors.surface }]}
+              mode="elevated"
+              onPress={() => navigation.navigate('AppLogs')}
+            >
+              <Card.Content style={styles.cardContent}>
+                <View style={styles.row}>
+                  <Avatar.Icon
+                    size={48}
+                    icon="file-document-outline"
+                    style={{ backgroundColor: theme.colors.tertiaryContainer }}
+                    color={theme.colors.tertiary}
+                  />
+                  <View style={styles.cardTextContainer}>
+                    <Text
+                      variant="labelMedium"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      {t('log.profileTitle')}
+                    </Text>
+                    <Text variant="titleMedium">{t('log.profileHint')}</Text>
+                  </View>
+                  <IconButton icon="chevron-right" onPress={() => navigation.navigate('AppLogs')} />
+                </View>
+              </Card.Content>
+            </Card>
+          </>
+        )}
 
         {/* 12. 应用信息 */}
         <View style={styles.sectionSpacer} />

@@ -7,6 +7,7 @@ import { LANGUAGE_KEY } from '../../i18n';
 import { RootStackParamList } from '../../types';
 import { RadioChoiceList } from '../../components/RadioChoiceList';
 import { SettingsPageShell } from './SettingsPageShell';
+import SimpleModeScreen from './SimpleModeScreen';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SettingsChoice'>;
 
@@ -57,6 +58,10 @@ export default function SettingsChoiceScreen({ route }: Props) {
         />
       </SettingsPageShell>
     );
+  }
+
+  if (type === 'simpleMode') {
+    return <SimpleModeScreen />;
   }
 
   return (
