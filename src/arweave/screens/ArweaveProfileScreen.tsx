@@ -42,6 +42,7 @@ export default function ArweaveProfileScreen() {
   const theme = useTheme();
   const navigation = useNavigation<NavProp>();
   const { state } = useAppContext();
+  const hideTips = state.simpleMode.hideTips;
   const { fontScale } = useThemePreference();
   const { t } = useTranslation();
   const { listContentStyle, cardWidth, centered } = useListColumnLayout();
@@ -192,9 +193,11 @@ export default function ArweaveProfileScreen() {
                   <Text variant="titleMedium" style={{ color: theme.colors.onSurface }}>
                     {t('common.noData')}
                   </Text>
-                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {t('arweave.addHint')}
-                  </Text>
+                  {!hideTips && (
+                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                      {t('arweave.addHint')}
+                    </Text>
+                  )}
                 </View>
                 <IconButton icon="plus" onPress={handleAdd} />
               </View>
@@ -214,6 +217,7 @@ export default function ArweaveProfileScreen() {
     ),
     [
       arProfile,
+      hideTips,
       theme.colors,
       t,
       fontScale,

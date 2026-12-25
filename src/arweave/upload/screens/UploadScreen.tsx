@@ -74,6 +74,7 @@ export default function ArweaveUploadScreen() {
   const { t } = useTranslation();
   const { fontScale } = useThemePreference();
   const { state } = useAppContext();
+  const hideTips = state.simpleMode.hideTips;
   const { listContentStyle } = useListColumnLayout();
   const modalInsetFrameStyle = useModalInsetFrameStyle();
 
@@ -505,6 +506,7 @@ export default function ArweaveUploadScreen() {
             status={network.status}
             refreshing={network.refreshing}
             onRefresh={network.refresh}
+            hideTips={hideTips}
           />
 
           <Text variant="labelLarge" style={[styles.fieldLabel, { color: theme.colors.onSurface }]}>
@@ -575,9 +577,11 @@ export default function ArweaveUploadScreen() {
                       {t('arweave.upload.useOriginalName')}
                     </Text>
                   </TouchableOpacity>
-                  <HelperText type="info" visible>
-                    {t('arweave.upload.originalNameHint')}
-                  </HelperText>
+                  {!hideTips && (
+                    <HelperText type="info" visible>
+                      {t('arweave.upload.originalNameHint')}
+                    </HelperText>
+                  )}
                   <TouchableOpacity
                     style={styles.nameOption}
                     onPress={() => setKeepLocation((v) => !v)}
@@ -596,9 +600,11 @@ export default function ArweaveUploadScreen() {
                       {t('arweave.upload.keepLocation')}
                     </Text>
                   </TouchableOpacity>
-                  <HelperText type="info" visible>
-                    {t('arweave.upload.keepLocationHint')}
-                  </HelperText>
+                  {!hideTips && (
+                    <HelperText type="info" visible>
+                      {t('arweave.upload.keepLocationHint')}
+                    </HelperText>
+                  )}
                 </>
               ) : null}
             </Card.Content>
@@ -633,26 +639,28 @@ export default function ArweaveUploadScreen() {
             </Button>
           </View>
 
-          <View style={styles.disclaimers}>
-            <HelperText type="info" visible>
-              {t('arweave.upload.selectFileHint')}
-            </HelperText>
-            <HelperText type="info" visible>
-              {t('arweave.upload.fileSizeHint')}
-            </HelperText>
-            <HelperText type="info" visible>
-              {t('arweave.upload.feeDisclaimer')}
-            </HelperText>
-            <HelperText type="info" visible>
-              {t('arweave.upload.submitDisclaimer')}
-            </HelperText>
-            <HelperText type="info" visible>
-              {t('arweave.upload.privacyNotice')}
-            </HelperText>
-            <HelperText type="info" visible>
-              {t('arweave.upload.safetyTip')}
-            </HelperText>
-          </View>
+          {!hideTips && (
+            <View style={styles.disclaimers}>
+              <HelperText type="info" visible>
+                {t('arweave.upload.selectFileHint')}
+              </HelperText>
+              <HelperText type="info" visible>
+                {t('arweave.upload.fileSizeHint')}
+              </HelperText>
+              <HelperText type="info" visible>
+                {t('arweave.upload.feeDisclaimer')}
+              </HelperText>
+              <HelperText type="info" visible>
+                {t('arweave.upload.submitDisclaimer')}
+              </HelperText>
+              <HelperText type="info" visible>
+                {t('arweave.upload.privacyNotice')}
+              </HelperText>
+              <HelperText type="info" visible>
+                {t('arweave.upload.safetyTip')}
+              </HelperText>
+            </View>
+          )}
         </ListColumn>
       </ScrollView>
 
@@ -789,23 +797,27 @@ export default function ArweaveUploadScreen() {
           </View>
         )}
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale) }]}>
-            {t('arweave.upload.feeDisclaimer')}
-          </Text>
-        </View>
+        {!hideTips && (
+          <>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale) }]}>
+                {t('arweave.upload.feeDisclaimer')}
+              </Text>
+            </View>
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale) }]}>
-            {t('arweave.upload.submitDisclaimer')}
-          </Text>
-        </View>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.feeDisclaimer, { color: theme.colors.error, fontSize: Math.round(13 * fontScale) }]}>
+                {t('arweave.upload.submitDisclaimer')}
+              </Text>
+            </View>
 
-        <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
-          <Text style={[styles.safetyTip, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale) }]}>
-            {t('arweave.upload.safetyTip')}
-          </Text>
-        </View>
+            <View style={[modalInsetFrameStyle, styles.confirmFrame]}>
+              <Text style={[styles.safetyTip, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale) }]}>
+                {t('arweave.upload.safetyTip')}
+              </Text>
+            </View>
+          </>
+        )}
       </AppModal>
 
       <AppModal

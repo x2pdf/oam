@@ -9,6 +9,7 @@ type Props = {
   status: UploadNetworkStatus;
   refreshing: boolean;
   onRefresh: () => void;
+  hideTips?: boolean;
 };
 
 const TIER_ICON: Record<UploadNetworkTier, string> = {
@@ -42,7 +43,7 @@ function tierColor(tier: UploadNetworkTier, theme: MD3Theme): string {
   return theme.dark ? '#81C784' : '#2E7D32';
 }
 
-export function UploadNetworkStatusCard({ status, refreshing, onRefresh }: Props) {
+export function UploadNetworkStatusCard({ status, refreshing, onRefresh, hideTips = false }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
 
@@ -93,9 +94,11 @@ export function UploadNetworkStatusCard({ status, refreshing, onRefresh }: Props
             ) : null}
           </View>
 
-          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
-            {hint}
-          </Text>
+          {!hideTips ? (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 2 }}>
+              {hint}
+            </Text>
+          ) : null}
 
           {result?.unstable ? (
             <Text
@@ -106,12 +109,14 @@ export function UploadNetworkStatusCard({ status, refreshing, onRefresh }: Props
             </Text>
           ) : null}
 
-          <Text
-            variant="bodySmall"
-            style={{ color: theme.colors.onSurfaceVariant, marginTop: 4, fontSize: 11 }}
-          >
-            {t('arweave.upload.network.hint')}
-          </Text>
+          {!hideTips ? (
+            <Text
+              variant="bodySmall"
+              style={{ color: theme.colors.onSurfaceVariant, marginTop: 4, fontSize: 11 }}
+            >
+              {t('arweave.upload.network.hint')}
+            </Text>
+          ) : null}
         </View>
 
         {checking || refreshing ? (
