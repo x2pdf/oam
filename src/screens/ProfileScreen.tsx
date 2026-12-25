@@ -84,10 +84,10 @@ export default function ProfileScreen() {
   const platformLabel = useMemo(() => getPlatformLabel(t), [t]);
 
   const homeTabOrderPreview = useMemo(
-    () => getHomeTabOrder(state.homeTabWeights)
+    () => getHomeTabOrder(state.homeTabWeights, state.homeTabHidden)
       .map((id) => t(HOME_TAB_LABEL_KEYS[id]))
       .join(' · '),
-    [state.homeTabWeights, t],
+    [state.homeTabWeights, state.homeTabHidden, t],
   );
 
   const currentFontScaleLabel = useMemo(() => {

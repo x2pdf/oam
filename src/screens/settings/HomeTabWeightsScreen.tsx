@@ -1,11 +1,13 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Button, Text, TextInput, useTheme } from 'react-native-paper';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Button, Checkbox, Text, TextInput, useTheme } from 'react-native-paper';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { useAppContext } from '../../context/AppContext';
 import {
+  getHiddenHomeTabIds,
   getHomeTabOrder,
+  normalizeHomeTabHidden,
   normalizeHomeTabWeights,
   type HomeTabId,
 } from '../../constants';
@@ -24,13 +26,20 @@ type Props = NativeStackScreenProps<RootStackParamList, 'HomeTabWeights'>;
 export default function HomeTabWeightsScreen({ navigation }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const { state, setHomeTabWeights } = useAppContext();
+  const { state, setHomeTabWeights, setHomeTabHidden } = useAppContext();
   const [localHomeTabWeights, setLocalHomeTabWeights] = useState(() =>
     normalizeHomeTabWeights(state.homeTabWeights),
   );
+  const [localHomeTabHidden, setLocalHomeTabHidden] = useState(() =>
+    normalizeHomeTabHidden(state.homeTabHidden),
+  );
   const tabOrder = useMemo(
-    () => getHomeTabOrder(localHomeTabWeights),
-    [localHomeTabWeights],
+    () => getHomeTabOrder(localHomeTabWeights, localHomeTabHidden),
+    [localHomeTabWeights, localHomeTabHidden],
+  );
+  const hiddenTabIds = useMemo(
+    () => getHiddenHomeTabIds(localHomeTabHidden),
+    [localHomeTabHidden],
   );
 
   const updateLocalHomeTabWeight = (id: HomeTabId, val: string) => {
@@ -42,10 +51,35 @@ export default function HomeTabWeightsScreen({ navigation }: Props) {
     }
   };
 
+  const toggleLocalHomeTabHidden = (id: HomeTabId) => {
+    if (id === 'messages') return;
+    setLocalHomeTabHidden((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const handleSave = useCallback(async () => {
-    await setHomeTabWeights(normalizeHomeTabWeights(localHomeTabWeights));
+    await Promise.all([
+      setHomeTabWeights(normalizeHomeTabWeights(localHomeTabWeights)),
+      setHomeTabHidden(normalizeHomeTabHidden(localHomeTabHidden)),
+    ]);
     navigation.goBack();
-  }, [localHomeTabWeights, setHomeTabWeights, navigation]);
+  }, [localHomeTabWeights, localHomeTabHidden, setHomeTabWeights, setHomeTabHidden, navigation]);
+
+  const renderHideToggle = (id: HomeTabId, checked: boolean) => (
+    <Pressable
+      onPress={() => toggleLocalHomeTabHidden(id)}
+      style={styles.hideToggle}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      accessibilityLabel={`${t('profile.homeTabHide')} ${t(HOME_TAB_LABEL_KEYS[id])}`}
+    >
+      <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+        {t('profile.homeTabHide')}
+      </Text>
+      <View pointerEvents="none">
+        <Checkbox status={checked ? 'checked' : 'unchecked'} />
+      </View>
+    </Pressable>
+  );
 
   return (
     <SettingsPageShell>
@@ -55,6 +89,7 @@ export default function HomeTabWeightsScreen({ navigation }: Props) {
             <Text variant="titleSmall" style={{ color: theme.colors.onSurface }}>
               {t(HOME_TAB_LABEL_KEYS[id])}
             </Text>
+            {id !== 'messages' && renderHideToggle(id, false)}
           </View>
           <TextInput
             mode="outlined"
@@ -67,6 +102,27 @@ export default function HomeTabWeightsScreen({ navigation }: Props) {
           />
         </View>
       ))}
+      {hiddenTabIds.length > 0 && (
+        <View style={styles.hiddenSection}>
+          <Text
+            variant="titleSmall"
+            style={[styles.hiddenTitle, { color: theme.colors.onSurface }]}
+          >
+            {t('profile.homeTabHiddenTitle')}
+          </Text>
+          {hiddenTabIds.map((id) => (
+            <View key={id} style={styles.hiddenItem}>
+              <Text variant="titleSmall" style={{ color: theme.colors.onSurface }}>
+                {t(HOME_TAB_LABEL_KEYS[id])}
+              </Text>
+              {renderHideToggle(id, true)}
+            </View>
+          ))}
+          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('profile.homeTabHiddenHint')}
+          </Text>
+        </View>
+      )}
       <Text variant="bodySmall" style={{ marginTop: 8, color: theme.colors.onSurfaceVariant }}>
         {t('profile.homeTabWeightHint')}
       </Text>
@@ -86,9 +142,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 4,
+    minHeight: 36,
+  },
+  hideToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
   },
   weightInput: {
     height: 40,
+  },
+  hiddenSection: {
+    marginBottom: 8,
+  },
+  hiddenTitle: {
+    marginBottom: 4,
+  },
+  hiddenItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
   },
   saveButton: {
     marginTop: 16,

@@ -76,7 +76,7 @@ export default function HomeScreen() {
   const outlineFrameStyle = useOutlineFrameStyle();
   const { state } = useAppContext();
   const { t } = useTranslation();
-  const { apiKey, profile, subscriptions, isLoading: contextLoading, homeTabWeights } = state;
+  const { apiKey, profile, subscriptions, isLoading: contextLoading, homeTabWeights, homeTabHidden } = state;
   const contentFilters = state.contentFilters;
   const { unlocked, unlock, lock } = useWalletSession();
   const isWriteWallet = profile?.walletType === 'write';
@@ -94,12 +94,12 @@ export default function HomeScreen() {
   } satisfies Record<HomeTabId, string>), [t]);
 
   const orderedTabIds = useMemo(
-    () => getHomeTabOrder(homeTabWeights),
-    [homeTabWeights],
+    () => getHomeTabOrder(homeTabWeights, homeTabHidden),
+    [homeTabWeights, homeTabHidden],
   );
   const orderedTabIdsRef = useRef(orderedTabIds);
   orderedTabIdsRef.current = orderedTabIds;
-  const leftmostTabId = orderedTabIds[0] ?? 'square';
+  const leftmostTabId = orderedTabIds[0] ?? 'messages';
 
   // ── 仓库状态订阅 ──
   const [repoState, setRepoState] = useState(() => ({
@@ -539,6 +539,23 @@ export default function HomeScreen() {
     setActiveTabId(leftmostTabId);
   }, [contextLoading, activeTabId, leftmostTabId]);
 
+  // 当前标签被隐藏时，回退到剩余标签中最靠左的一个并激活它
+  useEffect(() => {
+    if (contextLoading || activeTabId == null) return;
+    if (activeTabId === resolvedActiveTabId) return;
+    const fromId = activeTabId;
+    setActiveTabId(resolvedActiveTabId);
+    activeTabIdRef.current = resolvedActiveTabId;
+    activateTab(resolvedActiveTabId);
+    if (fromId === 'self' && isDesktopLockPolicy()) {
+      skipAutoPromptRef.current = false;
+      setPasswordVisible(false);
+      setPassword('');
+      setPasswordError(null);
+      lock();
+    }
+  }, [contextLoading, activeTabId, resolvedActiveTabId, activateTab, lock]);
+
   useEffect(() => {
     if (
       resolvedActiveTabId === 'self' &&
@@ -558,6 +575,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!initialLoadDoneRef.current) return;
+    if (!orderedTabIdsRef.current.includes('following')) return;
     if (prevFollowingKeyRef.current === null) {
       prevFollowingKeyRef.current = followingQueryKey;
       return;

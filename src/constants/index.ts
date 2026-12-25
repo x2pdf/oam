@@ -24,6 +24,7 @@ export const STORAGE_KEYS = {
   SIMPLE_MODE: '@oam_simple_mode',
   DATA_SOURCE_WEIGHTS: '@oam_data_source_weights',
   HOME_TAB_WEIGHTS: '@oam_home_tab_weights',
+  HOME_TAB_HIDDEN: '@oam_home_tab_hidden',
   AR_PROFILE: '@oam_ar_profile',
   MCP_CONFIG: '@oam_mcp_config',
   MCP_AUDIT_LOG: '@oam_mcp_audit_log',
@@ -79,6 +80,10 @@ export const DATA_SOURCE_WEIGHTS = {
 export const HOME_TAB_IDS = ['square', 'following', 'messages', 'self'] as const;
 export type HomeTabId = (typeof HOME_TAB_IDS)[number];
 
+/** 可隐藏的首页标签；消息标签始终显示 */
+export const HIDEABLE_HOME_TAB_IDS = ['square', 'following', 'self'] as const;
+export type HideableHomeTabId = (typeof HIDEABLE_HOME_TAB_IDS)[number];
+
 /** 首页标签权重 1 --> 1000，数值越大越靠左 */
 export const HOME_TAB_WEIGHTS: Record<HomeTabId, number> = {
   square: 400,
@@ -105,14 +110,48 @@ export function normalizeHomeTabWeights(
   return next;
 }
 
-/** 权重降序；同权时保持默认顺序 */
-export function getHomeTabOrder(weights?: Record<string, number> | null): HomeTabId[] {
+export function normalizeHomeTabHidden(
+  raw?: Record<string, unknown> | null,
+): Record<HomeTabId, boolean> {
+  const next: Record<HomeTabId, boolean> = {
+    square: false,
+    following: false,
+    messages: false,
+    self: false,
+  };
+  for (const id of HIDEABLE_HOME_TAB_IDS) {
+    next[id] = raw?.[id] === true;
+  }
+  return next;
+}
+
+export function isHomeTabHidden(
+  hidden: Record<string, boolean> | null | undefined,
+  id: HomeTabId,
+): boolean {
+  return id !== 'messages' && hidden?.[id] === true;
+}
+
+/** 可见标签：权重降序；同权时保持默认顺序。隐藏标签不参与排序 */
+export function getHomeTabOrder(
+  weights?: Record<string, number> | null,
+  hidden?: Record<string, boolean> | null,
+): HomeTabId[] {
   const normalized = normalizeHomeTabWeights(weights);
-  return [...HOME_TAB_IDS].sort((a, b) => {
-    const diff = normalized[b] - normalized[a];
-    if (diff !== 0) return diff;
-    return HOME_TAB_IDS.indexOf(a) - HOME_TAB_IDS.indexOf(b);
-  });
+  return [...HOME_TAB_IDS]
+    .filter((id) => !isHomeTabHidden(hidden, id))
+    .sort((a, b) => {
+      const diff = normalized[b] - normalized[a];
+      if (diff !== 0) return diff;
+      return HOME_TAB_IDS.indexOf(a) - HOME_TAB_IDS.indexOf(b);
+    });
+}
+
+/** 已隐藏标签，按固定默认顺序列出 */
+export function getHiddenHomeTabIds(
+  hidden?: Record<string, boolean> | null,
+): HideableHomeTabId[] {
+  return HIDEABLE_HOME_TAB_IDS.filter((id) => isHomeTabHidden(hidden, id));
 }
 
 /** API 配置 */
