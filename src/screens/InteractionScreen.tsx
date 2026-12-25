@@ -86,6 +86,7 @@ export default function InteractionScreen() {
   const { fontScale } = useThemePreference();
   const { state } = useAppContext();
   const profile = state.profile;
+  const hideTips = state.simpleMode.hideTips;
 
   const [step, setStep] = useState<Step>('compose');
   // Paper Modal 关闭时会先淡出；淡出期间沿用上一步的内容，避免弹窗中途变形（闪屏）
@@ -557,9 +558,11 @@ export default function InteractionScreen() {
               </Button>
             ))}
           </View>
-          <Text style={[styles.hintText, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale) }]}>
-            {t('interaction.likeMultiplierHint')}
-          </Text>
+          {!hideTips && (
+            <Text style={[styles.hintText, { color: theme.colors.onSurfaceVariant, fontSize: Math.round(12 * fontScale) }]}>
+              {t('interaction.likeMultiplierHint')}
+            </Text>
+          )}
         </View>
       )}
 
@@ -601,9 +604,11 @@ export default function InteractionScreen() {
             contentStyle={{ textAlignVertical: 'top', paddingTop: 8, color: theme.colors.onSurface }}
             outlineColor={theme.colors.outline}
           />
-          <HelperText type="info" visible style={{ fontSize: Math.round(12 * fontScale) }}>
-            {t('interaction.previewNotEditable')}
-          </HelperText>
+          {!hideTips && (
+            <HelperText type="info" visible style={{ fontSize: Math.round(12 * fontScale) }}>
+              {t('interaction.previewNotEditable')}
+            </HelperText>
+          )}
         </View>
       )}
 
@@ -622,9 +627,11 @@ export default function InteractionScreen() {
             contentStyle={{ textAlignVertical: 'top', paddingTop: 8, color: theme.colors.onSurface }}
             outlineColor={theme.colors.outline}
           />
-          <HelperText type="info" visible style={{ fontSize: Math.round(12 * fontScale) }}>
-            {t('interaction.previewNotEditable')}
-          </HelperText>
+          {!hideTips && (
+            <HelperText type="info" visible style={{ fontSize: Math.round(12 * fontScale) }}>
+              {t('interaction.previewNotEditable')}
+            </HelperText>
+          )}
         </View>
       )}
 
@@ -885,7 +892,7 @@ export default function InteractionScreen() {
             </Button>
           </View>
 
-          <View style={styles.disclaimerGroup}>{renderDisclaimers()}</View>
+          {!hideTips && <View style={styles.disclaimerGroup}>{renderDisclaimers()}</View>}
         </ListColumn>
       </ScrollView>
 
