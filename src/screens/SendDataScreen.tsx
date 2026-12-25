@@ -250,6 +250,15 @@ export default function SendDataScreen() {
           <Ionicons name="chevron-back" size={28} color={headerChrome.tintColor} />
         </Pressable>
       ),
+      headerRight: () => (
+        <IconButton
+          icon="file-document-edit-outline"
+          iconColor={headerChrome.tintColor}
+          size={22}
+          accessibilityLabel={t('profile.localDrafts')}
+          onPress={() => navigation.navigate('LocalDrafts')}
+        />
+      ),
     });
   }, [navigation, theme, hasDraftContent, requestLeave, t]);
 
