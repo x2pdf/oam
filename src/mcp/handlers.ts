@@ -736,9 +736,9 @@ export async function executeMcpTool(
           typeof args.defaultLimit !== 'number' ||
           !Number.isInteger(args.defaultLimit) ||
           args.defaultLimit < 10 ||
-          args.defaultLimit > 10000
+          args.defaultLimit > 100000
         ) {
-          throw new Error('defaultLimit must be an integer between 10 and 10000');
+          throw new Error('defaultLimit must be an integer between 10 and 100000');
         }
         await cacheService.setDefaultLimit(args.defaultLimit);
         updates.defaultLimit = args.defaultLimit;

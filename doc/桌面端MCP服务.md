@@ -91,7 +91,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:18765/health
 | :--- | :--- | :--- |
 | `set_theme` | 切换暗色/浅色/跟随系统模式及字体缩放比例 | `themeMode?: "light"\|"dark"\|"auto"`, `fontScale? (0.5-2.0)` |
 | `set_language` | 切换应用界面语言并持久化 | `language: "zh"\|"en"`（必填） |
-| `set_cache_settings` | 开关全局本地缓存及调整单地址默认缓存条数上限 | `enabled?: boolean`, `defaultLimit?: integer (10-10000)` |
+| `set_cache_settings` | 开关全局本地缓存及调整单地址默认缓存条数上限 | `enabled?: boolean`, `defaultLimit?: integer (10-100000)` |
 
 ### 3.3 文件下载与 PDF 导出（需 `allowExportAndDownload`）
 

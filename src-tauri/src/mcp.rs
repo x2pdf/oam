@@ -1317,7 +1317,7 @@ fn registered_tools() -> Value {
                     "defaultLimit": {
                         "type": "integer",
                         "minimum": 10,
-                        "maximum": 10000,
+                        "maximum": 100000,
                         "description": "Default maximum number of cached transactions per address."
                     }
                 },

@@ -71,7 +71,7 @@ export default function CacheManagementScreen() {
 
   const handleSaveLimit = async () => {
     const num = parseInt(limit, 10);
-    if (isNaN(num) || num < 1 || num > 1000) {
+    if (isNaN(num) || num < 1 || num > 100000) {
       setSnackbarMessage(t('subscriptions.pinInvalid'));
       setSnackbarVisible(true);
       return;
